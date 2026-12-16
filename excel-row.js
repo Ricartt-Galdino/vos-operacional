@@ -213,15 +213,23 @@
   const copyActions=document.createElement('div');copyActions.className='excel-copy-actions';
   copyRowButton.before(copyActions);copyActions.append(copyRowButton,copyDelaysButton);
   const groups=[
-    {button:copyRowButton,fields:fields.slice(0,7),label:'⧉ LOAD–HLT',start:'LOAD',range:'K:Q'},
-    {button:copyDelaysButton,fields:fields.slice(fields.indexOf('CMO')),label:'⧉ CMO–OTH',start:'CMO',range:'T:AE'}
+    {button:copyRowButton,fields:fields.slice(0,7),label:'⧉ LOAD–HLT · Alt+1',start:'LOAD',range:'K:Q',shortcut:'Alt+1'},
+    {button:copyDelaysButton,fields:fields.slice(fields.indexOf('CMO')),label:'⧉ CMO–OTH · Alt+2',start:'CMO',range:'T:AE',shortcut:'Alt+2'}
   ];
   for(const group of groups){
     group.button.textContent=group.label;
-    group.button.title='Copiar '+group.range+' — cole na célula '+group.start;
+    group.button.title=group.shortcut+' — copiar '+group.range+' e colar na célula '+group.start;
     group.button.setAttribute('aria-label',group.button.title);
+    group.button.setAttribute('aria-keyshortcuts',group.shortcut);
     group.button.onclick=()=>copyBlock(group);
   }
+  document.addEventListener('keydown',event=>{
+    if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.repeat||event.isComposing||event.getModifierState?.('AltGraph'))return;
+    const number=/^(?:Digit|Numpad)([12])$/.exec(event.code)?.[1]||event.key;
+    if(!['1','2'].includes(number)||!panel.isConnected||panel.closest('[hidden]')||document.querySelector('dialog[open]'))return;
+    event.preventDefault();
+    void copyBlock(groups[Number(number)-1]);
+  });
   async function copyBlock(group){
     for(const [field,input] of Object.entries(inputs)){
       if(!timeFields.has(field)||!input.value.trim())continue;
@@ -245,7 +253,7 @@
     group.timer=setTimeout(()=>{
       group.button.textContent=group.label;
       group.button.classList.remove('copy-success');
-      group.button.title='Copiar '+group.range+' — cole na célula '+group.start;
+      group.button.title=group.shortcut+' — copiar '+group.range+' e colar na célula '+group.start;
       group.button.setAttribute('aria-label',group.button.title);
     },2200);
   }
