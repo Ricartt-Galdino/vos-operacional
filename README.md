@@ -8,6 +8,10 @@ O preenchimento inclui conferência de pendências, contexto fixo de navio/terno
 
 Os tempos calculados guardam as regras usadas em cada hora. Para aplicar configurações novas a um registro existente, use Recalcular hora. Os ajustes manuais ficam identificados e podem voltar ao automático.
 
-Não há envio direto ao Excel nem transferência de dados na interface atual. Os registros permanecem no navegador e não sincronizam entre PCs. O arquivo modelo e os registros dos usuários não fazem parte deste repositório.
+Em **Navios**, use **Importar operação do Excel** para continuar os lançamentos de um VOS 4.0 salvo em `.xlsm` ou `.xlsx`. Confira a primeira data e escala de cada terno, selecione os horários e escolha onde continuar. Ao completar um navio cadastrado, os horários já preenchidos são preservados.
 
-Hospedagem pelo GitHub Pages na branch `main`, diretório raiz. Os arquivos ativos são `index.html`, `site.css`, `excel-row.js`, `phrases.js`, `navigation.js` e `auto-vos.js`.
+O navegador lê o arquivo localmente, sem executar macros nem enviar a planilha. Os registros não sincronizam entre PCs. O arquivo modelo e os registros dos usuários ficam fora deste repositório.
+
+Em **Análise operacional**, confira os registros dos ternos, os saldos de tampas e gearboxes e as possíveis inconsistências por horário. Os saldos dependem das frases reconhecidas. Informe saldos anteriores ao primeiro registro em **Critérios**.
+
+Hospedagem pelo GitHub Pages na branch `main`, diretório raiz. O arquivo `index.html` referencia os estilos e scripts necessários.

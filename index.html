@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VOS · Relatório operacional</title>
-  <link rel="stylesheet" href="site.css?v=20261216-tampas3">
+  <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
@@ -16,6 +16,10 @@
       </button>
       <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
         <span class="nav-icon nav-icon-ship" aria-hidden="true"></span>Navios
+      </button>
+      <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
+        <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
       </button>
       <div class="sidebar-nav-settings">
         <button class="nav-item" id="nav-rates" type="button" aria-haspopup="dialog" aria-controls="rates-dialog">
@@ -31,11 +35,16 @@
   <button id="nav-backdrop" hidden aria-label="Fechar menu"></button>
   <main>
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
+    <section id="analysis-view" aria-label="Análise operacional" hidden></section>
     <footer><span>VOS · Relatório operacional</span></footer>
   </main>
-  <script src="excel-row.js?v=20261216-tampas3"></script>
-  <script src="phrases.js?v=20261216-tampas3"></script>
-  <script src="navigation.js?v=20261216-tampas3"></script><script src="auto-vos.js?v=20261216-tampas3"></script>
+  <script src="excel-row.js"></script>
+  <script src="phrases.js"></script>
+  <script src="navigation.js"></script><script src="auto-vos.js"></script>
+  <script src="analysis.js"></script>
+  <script src="analysis-view.js"></script>
+  <script src="vos-workbook.js"></script>
+  <script src="import-operation.js"></script>
 </body>
 </html>
 

@@ -1,0 +1,374 @@
+(() => {
+  'use strict';
+  const api=window.vosRecords, excel=window.vosExcel;
+  const hourMs=3600000;
+  const stamp=({date,shift,hour=0})=>Date.parse(date+'T00:00:00Z')+(shift+hour)*hourMs;
+  const pad=n=>String(n).padStart(2,'0');
+  const label=t=>pad(new Date(t).getUTCHours())+'×'+pad(new Date(t+hourMs).getUTCHours());
+  const dateLabel=t=>new Date(t).toISOString().slice(0,10).split('-').reverse().join('/');
+  const read=key=>{try{return JSON.parse(localStorage.getItem(key))||{};}catch{return {};}};
+  const fleet=()=>{const f=read('vos-auto-ships-v1');return (f.ships||[]).slice(0,f.count).filter(s=>s.name.trim());};
+  const settingsKey='vos-analysis-v1';
+  const settings=read(settingsKey);
+  const prefs=id=>settings[id]||{};
+  const shiftKey=({date,shift})=>date+'@'+shift;
+  const save=(id,next)=>{
+    const data={...settings,[id]:next};
+    try{localStorage.setItem(settingsKey,JSON.stringify(data));}catch{return false;}
+    settings[id]=next;
+    return true;
+  };
+  const keyOf=r=>JSON.stringify([r.id,r.gang,r.date,r.shift,r.hour]);
+  const numberBay=s=>String(Number(s));
+  const bayList=text=>[...text.matchAll(/\bbay\s*(\d{1,3})\b/gi)].map(m=>numberBay(m[1]));
+  const normalized=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
+  const sum=(rows,fn)=>rows.reduce((a,r)=>a+fn(r),0);
+  const groupBy=(rows,fn)=>{
+    const groups=new Map();
+    for(const r of rows){const k=fn(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+    return groups;
+  };
+  function signature(data){
+    const input=JSON.stringify(data);
+    let a=2166136261,b=5381;
+    for(let i=0;i<input.length;i++){a=Math.imul(a^input.charCodeAt(i),16777619);b=Math.imul(b,33)^input.charCodeAt(i);}
+    return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);
+  }
+  function decode(key){
+    let parts;try{parts=JSON.parse(key);}catch{return;}
+    if(!Array.isArray(parts)||parts.length!==5)return;
+    const [id,gang,date,shift,hour]=parts;
+    if(!Number.isInteger(gang)||gang<1||gang>5||!/^\d{4}-\d\d-\d\d$/.test(date)||![1,7,13,19].includes(shift)||!Number.isInteger(hour)||hour<0||hour>5)return;
+    const r={id,gang,date,shift,hour};
+    if(Number.isFinite(stamp(r)))return r;
+  }
+  // Each gang has a separate work window for each six-hour shift.
+  function collect(ships,ship,schedule,options,final,preview){
+    const start=stamp({...schedule,hour:0}),end=start+6*hourMs;
+    const texts=api.texts(), manual=read('vos-valores-excel-v1'), entries=new Map();
+    const active=new Map(ships.map(s=>[s.id,s]));
+    active.set(ship.id,ship);
+    if(preview)for(const [key,row] of preview){texts[key]=row.text;manual[key]=row.values;}
+    let later=false;
+    const add=r=>entries.set(keyOf(r),r);
+    for(let gang=1;gang<=ship.gangs;gang++)for(let hour=0;hour<6;hour++)add({...schedule,gang,hour,id:ship.id});
+    for(const key of new Set([...Object.keys(texts),...Object.keys(manual),...Object.keys(options.extra||{})])){
+      if(!texts[key]?.trim()&&!Object.keys(manual[key]||{}).length&&!options.extra?.[key])continue;
+      const r=decode(key);if(!r||!active.has(r.id))continue;
+      if(r.id===ship.id&&stamp(r)>=end)later=true;
+      if(stamp(r)<end)add(r);
+    }
+    // Fill only shifts with evidence of work. Never infer an entire missing shift.
+    if(final)for(const r of [...entries.values()]){
+      if(r.id!==ship.id||stamp(r)>=start)continue;
+      for(let hour=0;hour<6;hour++)add({...r,hour});
+    }
+    if(final)for(const [period,windows] of Object.entries(options.windows||{})){
+      const [date,shift]=period.split('@');
+      for(const g of Object.keys(windows))for(let hour=0;hour<6;hour++){
+        const r={date,shift:+shift,id:ship.id,gang:+g,hour};if(stamp(r)<end)add(r);
+      }
+    }
+    const rows=[];
+    for(const [key,r] of entries){
+      const owner=active.get(r.id),time=stamp(r),text=texts[key]||'';
+      // Another vessel can interrupt the crane's position history between shifts.
+      if(r.id!==ship.id&&time<start&&!final){
+        rows.push({...r,time,data:true,owner:owner.name,equipment:excel.equipmentFor({id:r.id,gang:r.gang,equipment:owner.equipment?.[r.gang-1]||''},key)});
+        continue;
+      }
+      const total=api.summarizeOccurrences(text);
+      const base={id:r.id,gang:r.gang,equipment:owner.equipment?.[r.gang-1]||''};
+      const row=excel.snapshot(base,key,text,total,true,preview?.get(key));
+      const extra=options.extra?.[key]||{};
+      const data=row.hasData||Boolean(extra.bays?.length||extra.intervals?.length);
+      const lines=text.split('\n').filter(line=>line.trim()).map(line=>{
+        const m=/^\s*([^:\n]{1,30}?)\s*:\s*(.*)$/.exec(line);
+        return {line,code:m?.[1].trim().toUpperCase(),body:m?.[2].trim()||''};
+      });
+      const moves=(row.values.LOAD||0)+(row.values.DISCH||0);
+      const record={...r,key,time,text,total,row,extra,data,lines,moves,equipment:row.equipment,owner:owner.name,
+        current:time>=start,work:options.windows?.[shiftKey(r)]?.[r.gang],places:new Set(extra.bays||[]),routes:[],boxes:[]};
+      record.fingerprint=signature([key,text,row.values,row.minutes,row.invalid,row.manual,row.automatic,row.equipment,extra,record.work]);
+      rows.push(record);
+    }
+    return {all:rows.sort((a,b)=>a.time-b.time||a.gang-b.gang),later};
+  }
+  function analyze(ship,schedule,final=false,preview){
+    const options=prefs(ship.id),ships=fleet(),{all,later}=collect(ships,ship,schedule,options,final,preview);
+    const records=all.filter(r=>r.id===ship.id),current=records.filter(r=>r.current);
+    const now=stamp(api.brasiliaSchedule()),issues=[],seen=new Set();
+    const known=new Set([...api.codes(),...Object.keys(excel.descriptions)]);
+    const overview={places:{},yards:new Map(),gear:{},changes:[],productivity:[],shared:[],missingBoxes:0};
+    const prior=records.filter(r=>!r.current&&r.data);
+    const signatureOf=rows=>signature(rows.map(r=>r.fingerprint));
+    const settingsSignature=signature([options.initial,options.positions,options.historyComplete,options.max,options.allowed,options.requireHsc,options.discount,options.details,options.commonWeather,options.gear]);
+    function flag(r,level,rule,message,code='',field='',links=[],carry=false){
+      if(!r||(!final&&!r.current&&!carry))return;
+      const refs=[...new Set([r,...links])];
+      const id=signature([r.key,rule,code,field,message,signatureOf(refs),settingsSignature]);
+      if(seen.has(id))return;
+      seen.add(id);
+      issues.push({id,r,level,rule,message,code,field,refs,checked:Boolean(options.checked?.[id])});
+    }
+    function inspect(r){
+      const {row,total,lines,equipment,moves}=r;
+      const {minutes,values,automatic}=row;
+      const problem=(rule,msg,code,field)=>flag(r,'error',rule,msg,code,field);
+      const warn=(rule,msg,code,field)=>flag(r,'warn',rule,msg,code,field);
+      const mistakes=new Set();
+      for(const code of row.invalid)problem('invalid',code+' com valor inválido.',code,code);
+      for(const code of row.missingTimes)problem('missing-time',code+' sem tempo preenchido.',code,code);
+      for(const code of row.missingPhrases)problem('missing-phrase',code+' com tempo e sem frase.',code,code);
+      for(const [code,min] of Object.entries(minutes)){
+        if(min>60)problem('duration',code+' tem '+min+' minutos em uma hora.',code,code);
+        if(!min&&total.codes[code])warn('zero',code+' com tempo zerado. Confira a duração.',code,code);
+        if(automatic[code]&&excel.format(min)!==automatic[code]&&min)warn('manual',code+' ajustado para '+excel.format(min)+' · cálculo salvo de '+automatic[code]+'.',code,code);
+      }
+      for(const [field,code] of [['HCM','HCT'],['HLL','HLT'],['GBM','GBM']]){
+        if(!row.invalid.includes(field)&&(values[field]||0)!==(automatic[field]||0))
+          problem('quantity',field+' com '+(values[field]||0)+' na linha do Excel e '+(automatic[field]||0)+' nas frases reconhecidas.',code,field);
+      }
+      if(row.equipmentMismatch)warn('saved','O cálculo salvo usa '+row.savedEquipment+' e a hora indica '+equipment+'.','','equipment');
+      if(!equipment&&(moves||total.moves||total.opened||total.closed||total.gbm||total.codes.CBR||total.codes.HLT))
+        warn('equipment','Movimentação ou quebra sem equipamento informado.','','equipment');
+      if(row.totalMinutes>60)warn('sum','Tempos somam '+row.totalMinutes+' min. Confira se houve sobreposição.');
+      if(moves&&Object.values(minutes).some(n=>n>=60))warn('stopped',moves+' movimentos com uma parada de pelo menos 60 min.');
+      if(r.data&&r.time>now)warn('future','Há lançamentos em um horário futuro de Brasília.');
+      if(r.work&&r.data&&(r.hour<r.work.start||r.hour>r.work.end))warn('outside','Registro fora do período informado para o terno.');
+      if(total.casaria&&equipment.startsWith('MHC'))warn('casaria','Passagem de casaria registrada com '+equipment+'.','CMO');
+      const heavy={LOAD:0,DISCH:0};
+      for(const {code,body,line} of lines){
+        if(!code)continue;
+        if(!known.has(code)){warn('code','Sigla não cadastrada · '+code+'.');continue;}
+        if(!body||/\.{3}|…/.test(body))warn('unfinished','Frase incompleta em '+code+'.',code);
+        const norm=normalized(line);
+        if(mistakes.has(norm))warn('duplicate','Frase repetida em '+code+'. Confira a quantidade.',code);
+        mistakes.add(norm);
+        const places=bayList(body);
+        if(code==='HCT'){
+          const events=api.parseHatchMovements(line);
+          if(!events.length||events.some(e=>!e.bay))problem('hatch-info','HCT sem ação, quantidade ou bay identificável.','HCT');
+          for(const e of events)if(e.bay)r.places.add(e.bay);
+        }
+        if(code==='CMO'){
+          const route=/\bbay\s*(\d{1,3})\s+(?:para|p\/)\s*(?:a\s+)?(?:bay\s*)?(\d{1,3})\b/i.exec(body);
+          if(!route)problem('route','CMO sem origem ou destino reconhecido.','CMO');
+          else{
+            const from=numberBay(route[1]),to=numberBay(route[2]);
+            if(from===to)problem('same-bay','Translado com origem e destino na bay '+from+'.','CMO');
+            else r.routes.push({from,to});
+          }
+        }
+        if(code==='HLT'){
+          const match=/^(Descarga excesso de|Carregamento de)\s+(\d+)\b/i.exec(body);
+          if(!match||!Number(match[2])||!places.length)problem('heavy','HLT precisa de carga ou descarga, quantidade e bay.','HLT');
+          if(match)heavy[/^Descarga/i.test(body)?'DISCH':'LOAD']+=Number(match[2]);
+          if(places.length)r.places.add(places[0]);
+        }
+        if(code==='GBM'){
+          const m=/^(desceu|desceram|embarcou|embarcaram)\s+(\d+)\s+gear\s*box(?:es)?\s+de\s+(20|40)\s*(?:pés|['"’])/i.exec(body);
+          if(!m||!Number(m[2]))problem('gear','GBM sem ação, quantidade ou tamanho de 20 ou 40 pés reconhecido.','GBM');
+          else{
+            const down=/^des/i.test(m[1]);
+            if(down&&!places.length)problem('gear-bay','Descida de gearbox sem bay.','GBM');
+            if(down&&places.length)r.places.add(places[0]);
+            const missing=Number(/falta(?:m)?\s+(\d+)\s+box/i.exec(body)?.[1]||0);
+            if(/incompleta/i.test(body)&&!missing)problem('gear-missing','Gearbox incompleta sem a quantidade de boxes faltantes.','GBM');
+            r.boxes.push({size:m[3],qty:+m[2],down,missing});
+          }
+        }
+        if(code==='HSC'){
+          if(!/\bDDS\b/i.test(body))warn('dds','Passagem de serviço sem DDS.','HSC');
+          if(/despea/i.test(body)&&!places.length&&!/sem despea/i.test(body))problem('unlash','Despeação sem bay.','HSC');
+        }
+        if(code==='WCH'){
+          const yard=/praça\s+([\w-]+)/i.exec(body)?.[1]?.toUpperCase();
+          const event=api.summarizeOccurrences(line);
+          if(!yard||['DE','PARA','REMOVIDOS'].includes(yard)||!event.removed||!event.picked)
+            problem('yard','WCH precisa de praça, remoções e unidades a pegar.','WCH');
+          else if(r.current||final){
+            const item=overview.yards.get(yard)||{removed:0,picked:0};
+            item.removed+=event.removed;item.picked+=event.picked;overview.yards.set(yard,item);
+          }
+        }
+        if(options.details&&['WCB','SFT','JDL','UNS','WR','OTH','CBR','WCY'].includes(code)&&api.generic(code,body))
+          warn('detail','Detalhe o motivo de '+code+' além da frase padrão.',code);
+      }
+      for(const field of ['LOAD','DISCH'])if(heavy[field]>(values[field]||0))
+        warn('heavy-total',heavy[field]+' em excesso e '+(values[field]||0)+' em '+field+'. Confira o lançamento.','HLT',field);
+      if(options.allowed?.length){
+        for(const bay of new Set([...r.places,...r.routes.flatMap(m=>[m.from,m.to])]))if(!options.allowed.includes(bay))
+          warn('bay-map','Bay '+bay+' fora da lista informada para o navio.');
+      }
+      const intervals=r.extra.intervals||[],covered=new Set(),discounted=new Set();
+      let overlap=false;
+      for(const {code,start,end} of intervals)for(let i=start;i<end;i++){
+        if(covered.has(i))overlap=true;
+        covered.add(i);
+        if(options.discount?.includes(code))discounted.add(i);
+      }
+      if(overlap)warn('overlap','Há intervalos sobrepostos. O tempo sem repetição é de '+covered.size+' min.');
+      for(const [code,items] of groupBy(intervals,i=>i.code)){
+        const duration=sum(items,i=>i.end-i.start);
+        if(duration!==minutes[code])warn('interval',code+' tem '+duration+' min nos intervalos e '+(minutes[code]??0)+' min no Excel.',code,code);
+      }
+      r.discount=discounted.size+sum((options.discount||[]).filter(c=>!intervals.some(i=>i.code===c)),c=>minutes[c]||0);
+      const limit=options.max?.[equipment.slice(0,3)];
+      if(limit&&moves>limit*(1-Math.min(60,r.discount)/60))warn('productivity',moves+' movimentos acima da referência de '+limit+' por hora para '+equipment+'.');
+    }
+    for(const r of records)if(r.data)inspect(r);
+
+    const hatch=api.hatchBalances(records,options.initial);
+    overview.hatch=hatch;
+    const activeRecords=records.filter(r=>r.data);
+    for(const {bay,closed,available,time} of hatch.shortages){
+      const involved=activeRecords.filter(r=>r.time===time&&r.total.closedBays.includes(bay));
+      const history=activeRecords.filter(r=>r.time<time&&r.places.has(bay)&&r.total.codes.HCT);
+      flag(involved[0],options.historyComplete&&!hatch.unknown?'error':'warn','shortage',
+        'Bay '+bay+' · '+closed+' fechadas para '+available+' abertas até essa hora. Confira o saldo inicial e as aberturas.','HCT','',[...involved,...history],true);
+    }
+    for(const bay of hatch.bays){
+      const involved=activeRecords.filter(r=>r.total.openBays.includes(bay.bay)||r.total.closedBays.includes(bay.bay));
+      if(new Set(involved.map(r=>r.gang)).size>1)overview.shared.push(bay.bay);
+      if(final&&bay.open){
+        const target=involved.at(-1)||current[0];
+        flag(target,'warn','open-end','Bay '+bay.bay+' · saldo de '+bay.open+' em aberto no encerramento.','HCT','',involved);
+      }
+    }
+    for(const size of ['20','40']){
+      const gear={balance:options.gear?.[size]||0,down:0,up:0,unmatched:0};
+      const entries=activeRecords.filter(r=>r.boxes.some(b=>b.size===size));
+      for(const [,rows] of groupBy(entries,r=>r.time)){
+        const boxes=rows.flatMap(r=>r.boxes.filter(b=>b.size===size));
+        const down=sum(boxes.filter(b=>b.down),b=>b.qty),up=sum(boxes.filter(b=>!b.down),b=>b.qty);
+        overview.missingBoxes+=sum(boxes,b=>b.missing);
+        gear.down+=down;gear.up+=up;gear.balance+=down-up;
+        if(gear.balance<0){
+          gear.unmatched-=gear.balance;
+          flag(rows.find(r=>r.boxes.some(b=>!b.down&&b.size===size)),'warn','gear-stock',
+            'Gearbox de '+size+' pés · faltam '+(-gear.balance)+' no saldo em terra para esse embarque. Confira o tamanho e o saldo inicial.','GBM','',entries.filter(e=>e.time<=rows[0].time),true);
+          gear.balance=0;
+        }
+      }
+      overview.gear[size]=gear;
+      if(final&&gear.balance)flag(entries.at(-1)||current[0],'warn','gear-end',gear.balance+' gearbox(es) de '+size+' pés ainda em terra.','GBM','',entries);
+    }
+    // Process positions by crane, not gang. A bay used during a shift may be
+    // either endpoint of a recorded move. Phrase grouping is not a clock.
+    const positions=new Map(Object.entries(options.positions||{}).map(([eq,bay])=>[eq,{bay}]));
+    for(const [time,rows] of groupBy(all.filter(r=>r.data),r=>r.time)){
+      const ours=rows.filter(r=>r.id===ship.id);
+      for(const [eq,list] of groupBy(rows.filter(r=>r.equipment),r=>r.equipment)){
+        const local=list.filter(r=>r.id===ship.id);
+        if(!local.length){positions.delete(eq);continue;}
+        if(list.length>1){
+          flag(local[0],'warn','crane-share',eq+' aparece em '+list.map(r=>(r.id===ship.id?'':r.owner+' · ')+r.gang+'° terno').join(' e ')+' na mesma hora. Confira a troca.','','equipment',list);
+          positions.delete(eq);continue;
+        }
+        const r=local[0],last=positions.get(eq),links=last?.record?[last.record]:[];
+        const used=new Set(r.places);
+        const reachable=new Set(last?[last.bay]:[]);
+        let at=last?.bay;
+        if(r.routes.length){
+          // An hourly batch may list a return trip after the next departure.
+          // A continuous itinerary needs a connected graph and balanced endpoints.
+          const balance=new Map(),adjacent=new Map();
+          for(const {from,to} of r.routes){
+            for(const [a,b,delta] of [[from,to,1],[to,from,-1]]){
+              reachable.add(a);
+              balance.set(a,(balance.get(a)||0)+delta);
+              if(!adjacent.has(a))adjacent.set(a,new Set());
+              adjacent.get(a).add(b);
+            }
+          }
+          const starts=[...balance].filter(([,n])=>n>0),ends=[...balance].filter(([,n])=>n<0);
+          const origin=at||starts[0]?.[0]||r.routes[0].from;
+          const visited=new Set([origin]);
+          for(const bay of visited)for(const next of adjacent.get(bay)||[])visited.add(next);
+          const chain=starts.length===1&&starts[0][1]===1&&starts[0][0]===origin;
+          if(visited.size!==reachable.size||(!chain&&ends.length)){
+            flag(r,'warn','continuity',eq+' · '+(at?'última posição na bay '+at+'. ':'')+'Confira os translados '+r.routes.map(m=>m.from+' → '+m.to).join(', ')+'. Não formam uma sequência contínua.','CMO','',links);
+            at=undefined;
+          }else at=ends[0]?.[0]||at;
+        }
+        if(!reachable.size&&used.size===1)at=[...used][0];
+        const outside=[...used].filter(b=>!reachable.has(b));
+        if((reachable.size&&outside.length)||(!reachable.size&&used.size>1)){
+          const where=reachable.size?'bay '+[...reachable].join(' / ')+' → '+outside.join(' / '):'bays '+outside.join(' / ');
+          const code=r.lines.find(l=>['HCT','HLT','GBM'].includes(l.code)&&bayList(l.body).some(b=>outside.includes(b)))?.code;
+          flag(r,'warn','missing-move',eq+' · '+where+'. Possível translado sem CMO.',code||'CMO','',links);
+          at=used.size===1?[...used][0]:undefined;
+        }
+        if(at&&(used.size||r.routes.length))positions.set(eq,{bay:at,record:r});
+        else if(used.size||r.routes.length||r.total.moves||r.moves)positions.delete(eq);
+      }
+      const work=ours.flatMap(r=>[...r.places].map(bay=>({bay,r})));
+      for(const [bay,list] of groupBy(work,item=>item.bay)){
+        const linked=list.map(item=>item.r);
+        if(new Set(linked.map(r=>r.equipment).filter(Boolean)).size<2)continue;
+        const onlyHatches=linked.every(r=>r.total.codes.HCT&&!r.total.codes.HLT&&!r.total.gbm&&!r.extra.bays?.length);
+        if(onlyHatches&&linked.some(r=>r.total.openBays.includes(bay))&&linked.some(r=>r.total.closedBays.includes(bay)))continue;
+        flag(linked[0],'warn','bay-share','Bay '+bay+' com atividade de '+linked.map(r=>r.equipment).join(' e ')+'. Confira os horários.','','',linked);
+      }
+      if(options.commonWeather&&ours.some(r=>r.total.codes.WTH)&&ours.some(r=>r.moves&&!r.total.codes.WTH))
+        flag(ours.find(r=>r.total.codes.WTH),'warn','weather','Clima registrado em apenas parte dos ternos com atividade.','WTH','',ours);
+      for(const [line,list] of groupBy(ours.flatMap(r=>r.lines.filter(l=>['WCH','CMO','HLT','GBM'].includes(l.code)).map(l=>({...l,r}))),l=>normalized(l.line))){
+        if(new Set(list.map(l=>l.r.gang)).size>1)flag(list[0].r,'warn','shared-line','Mesma ocorrência de '+list[0].code+' em mais de um terno. Confira se houve duplicação.',list[0].code,'',list.map(l=>l.r));
+      }
+    }
+    for(const [eq,pos] of positions)overview.places[eq]=pos;
+    for(const [,rows] of groupBy(records,r=>shiftKey(r)+'/'+r.gang)){
+      const filled=rows.filter(r=>r.data);
+      if(!filled.length&&!rows[0].work)continue;
+      const first=filled[0],last=filled.at(-1);
+      const service=filled.filter(r=>r.total.codes.HSC);
+      const start=rows[0].work?.start??first?.hour;
+      if(options.requireHsc&&!service.length&&rows.find(r=>r.hour===start)?.time<=now)
+        flag(rows.find(r=>r.hour===start),'warn','missing-hsc','Sem passagem de serviço no início do trabalho.','HSC','',rows);
+      for(const r of service){
+        if(r!==service[0]||r.total.codes.HSC>1)flag(r,'warn','repeat-hsc','Mais de uma passagem de serviço na escala.','HSC','',service);
+        else if(r.hour>start)flag(r,'warn','late-hsc','Passagem de serviço após o primeiro horário de trabalho.','HSC','',rows);
+      }
+      for(const r of rows){
+        if(!r.data&&r.time<now){
+          if(r.work&&r.hour>=r.work.start&&r.hour<=r.work.end)
+            flag(r,'warn','work-empty','Hora ativa sem produção ou justificativa.');
+          else if(!r.work&&r.hour>first?.hour&&r.hour<last?.hour)
+            flag(r,'warn','gap','Hora vazia entre dois horários com registros.','','',[first,last]);
+        }
+        if(r.data&&r.total.removed&&(final||rows.at(-1).time<now||last.hour===5)){
+          const later=filled.filter(s=>s.time>=r.time);
+          if(sum(later,s=>s.row.values.LOAD||0)<r.total.picked)
+            flag(r,'warn','yard-load','WCH indica '+r.total.picked+' unidades a pegar. Confira a carga deste terno até o fim da escala.','WCH','LOAD',later);
+        }
+      }
+    }
+    for(const [,rows] of groupBy(activeRecords,r=>r.gang)){
+      let prev;
+      for(const r of rows){
+        if(prev&&r.equipment&&prev.equipment&&prev.equipment!==r.equipment&&(r.current||final))
+          overview.changes.push({r,from:prev.equipment,to:r.equipment});
+        if(prev&&r.time===prev.time+hourMs){
+          if(r.text.trim()&&normalized(prev.text)===normalized(r.text)&&JSON.stringify(prev.row.values)===JSON.stringify(r.row.values)&&JSON.stringify(prev.row.minutes)===JSON.stringify(r.row.minutes))
+            flag(r,'warn','repeat','Texto e valores idênticos aos da hora anterior. Confira se a ocorrência continuou.','','',[prev]);
+          if(r.equipment===prev.equipment&&prev.moves>=10&&r.moves<prev.moves/2&&!r.text.trim()&&!r.row.totalMinutes)
+            flag(r,'warn','drop','Produção caiu de '+prev.moves+' para '+r.moves+' sem ocorrência registrada.','','',[prev]);
+        }
+        prev=r;
+      }
+    }
+    const scope=final?records:current;
+    for(const [,list] of groupBy(scope.filter(r=>r.data),r=>r.gang+'/'+r.equipment)){
+      const count=list.length,moves=sum(list,r=>r.moves),minutes=count*60-sum(list,r=>r.discount);
+      overview.productivity.push({gang:list[0].gang,equipment:list[0].equipment,count,moves,
+        load:sum(list,r=>r.row.values.LOAD||0),disch:sum(list,r=>r.row.values.DISCH||0),
+        gross:moves/count,net:options.discount?.length&&minutes>0&&list.every(r=>r.discount<=60)?moves*60/minutes:null});
+    }
+    issues.sort((a,b)=>Number(a.checked)-Number(b.checked)||Number(a.level==='warn')-Number(b.level==='warn')||a.r.time-b.r.time||a.r.gang-b.r.gang);
+    const pending=issues.filter(i=>!i.checked);
+    const finalId=signature([signatureOf(activeRecords),settingsSignature,issues.map(i=>[i.id,i.checked]),shiftKey(schedule),ship.gangs,options.windows,later]);
+    return {current,overview,issues,pending,prior,finalId,options,records,later};
+  }
+  window.vosAnalysis={analyze,stamp,label,dateLabel,shiftKey,keyOf,fleet,prefs,save,initialHatches:id=>prefs(id).initial||{}};
+})();

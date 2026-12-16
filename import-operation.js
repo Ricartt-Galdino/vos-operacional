@@ -1,0 +1,311 @@
+(() => {
+  'use strict';
+  const engine=window.vosAnalysis,excel=window.vosExcel,api=window.vosRecords;
+  const keys={fleet:'vos-auto-ships-v1',texts:'vos-hourly-phrases-v1',values:'vos-valores-excel-v1',
+    bases:'vos-calculation-basis-v1',timelines:'vos-equipment-timeline-v1'};
+  const hour=3600000;
+  const dateAt=t=>new Date(t).toISOString().slice(0,10);
+  const when=t=>engine.dateLabel(t)+' · '+engine.label(t);
+  const normalize=s=>s.trim().replace(/\s+/g,' ').toUpperCase();
+  const eq=s=>s?s.replace(/^([A-Z]+)(\d+)$/,'$1 $2'):'—';
+  const period=t=>{
+    const h=new Date(t).getUTCHours(),i=(h+23)%6,start=t-i*hour;
+    return {date:dateAt(start),shift:new Date(start).getUTCHours(),hour:i};
+  };
+  function snapshot(){
+    const data={},original={};
+    for(const [part,key] of Object.entries(keys)){
+      original[key]=localStorage.getItem(key);
+      data[part]=JSON.parse(original[key]??'{}');
+      if(!data[part]||typeof data[part]!=='object'||Array.isArray(data[part]))throw Error('Confira os dados salvos no navegador antes de importar.');
+    }
+    if(!data.fleet.ships)throw Error('Não foi possível acessar os navios salvos no navegador.');
+    return {data,original};
+  }
+  function commit(plan){
+    const {data,original,ship}=plan;
+    if(Object.keys(original).some(k=>localStorage.getItem(k)!==original[k]))throw Error('Os dados mudaram durante a prévia. Reabra a importação.');
+    const changed=[];
+    try{
+      for(const [part,key] of Object.entries(keys)){
+        localStorage.setItem(key,JSON.stringify(data[part]));changed.push(key);
+      }
+    }catch{
+      for(const key of changed.reverse()){
+        if(original[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,original[key]);
+      }
+      throw Error('Sem espaço para salvar no navegador. A importação foi cancelada.');
+    }
+    excel.applyImport(data.values,data.bases,data.timelines);
+    api.applyImport(data.texts);
+    window.applyImportedFleet(data.fleet,ship.id);
+  }
+  function prepare(book,form,source){
+    const data=JSON.parse(JSON.stringify(source.data)),{fleet,texts,values,bases,timelines}=data;
+    const name=normalize(form.name);
+    if(!name||name.length>100)throw Error('Confira o nome do navio.');
+    const existing=form.target!=='new';
+    let ship=fleet.ships.slice(0,fleet.count).find(s=>s.id===form.target);
+    if(existing&&(!ship||normalize(ship.name)!==name))throw Error('O nome precisa corresponder ao navio selecionado.');
+    if(!existing){
+      const slot=fleet.ships.findIndex(s=>!s.name.trim()&&!Object.keys(texts).some(k=>k.startsWith('['+JSON.stringify(s.id)+',')&&texts[k]?.trim())&&!Object.keys(values).some(k=>k.startsWith('['+JSON.stringify(s.id)+',')&&Object.keys(values[k]||{}).length));
+      if(slot<0)throw Error('Já existem três navios. Escolha uma operação existente com o mesmo nome ou libere uma vaga.');
+      ship={...book.ship,name,berth:form.berth,imported:true,gangs:1,id:form.id,equipment:[]};
+      fleet.ships[slot]=ship;fleet.count=Math.max(fleet.count,slot+1);
+    }else{
+      if(ship.berth&&form.berth&&ship.berth!==form.berth)throw Error('O berço difere do cadastro. Confira a operação antes de juntar os horários.');
+      ship.berth ||= form.berth;
+      ship.side ||= book.ship.side;ship.loa ||= book.ship.loa;
+      ship.equipment ||= [];
+    }
+    const rows=[],preview=new Map(),summary=[],notes=[...book.warnings];
+    const extra=engine.prefs(ship.id).extra||{};
+    const occupied=k=>texts[k]?.trim()||Object.keys(values[k]||{}).length||extra[k];
+    const protectedHours=new Map();
+    for(const key of new Set([...Object.keys(texts),...Object.keys(values),...Object.keys(extra)])){
+      if(!occupied(key))continue;
+      let parts;try{parts=JSON.parse(key);}catch{continue;}
+      if(!Array.isArray(parts)||parts[0]!==ship.id)continue;
+      const [,gang,date,shift,hour]=parts;
+      const time=engine.stamp({date,shift,hour});
+      if(!protectedHours.has(gang))protectedHours.set(gang,new Map());
+      protectedHours.get(gang).set(time,excel.equipmentFor({equipment:ship.equipment[gang-1]},key));
+    }
+    for(const group of book.groups){
+      const {gang}=group,choice=form.groups[gang];
+      if(!choice.enabled)continue;
+      const start=engine.stamp(choice);
+      if(!choice.date||!choice.shift||!Number.isFinite(start)||dateAt(start)!==choice.date||+choice.date.slice(0,4)<1970||+choice.date.slice(0,4)>2200)
+        throw Error('Informe a data e a primeira escala do '+gang+'° terno.');
+      const groupKey=JSON.stringify([ship.id,gang]);
+      const timeline=timelines[groupKey]||{initial:ship.equipment[gang-1]||'',changes:[]};
+      const changes=new Map(timeline.changes.map(c=>[c.time,c.equipment]));
+      const reserved=new Set(changes.keys());
+      const kept=protectedHours.get(gang)||new Map();
+      const equipmentAt=t=>{
+        let best=-Infinity,value=timeline.initial;
+        for(const [time,equipment] of changes)if(time<=t&&time>best){best=time;value=equipment;}
+        return value;
+      };
+      const list=[];
+      // Keep the original equipment at existing hours even when the import
+      // fills gaps both before and after those hours.
+      const boundaries=[...kept].sort((a,b)=>a[0]-b[0]);
+      let boundary=0;
+      function preserveUntil(limit){
+        while(boundary<boundaries.length&&boundaries[boundary][0]<=limit){
+          const [time,value]=boundaries[boundary++];
+          if(equipmentAt(time)!==value)changes.set(time,value);
+        }
+      }
+      for(const item of group.rows){
+        if(choice.excluded.has(item.n))continue;
+        const time=start+(item.block*6+item.hour)*hour;
+        const row={...item,id:ship.id,time,...period(time),issues:[...item.issues]};
+        row.key=engine.keyOf(row);row.skip=Boolean(occupied(row.key));
+        list.push(row);rows.push(row);
+        if(row.skip)continue;
+        preserveUntil(time);
+        const assigned=equipmentAt(time);
+        if(reserved.has(time)&&row.equipment&&row.equipment!==assigned)row.issues.push('troca local preservada');
+        const equipment=reserved.has(time)?assigned:row.equipment||assigned;
+        if(equipment!==assigned)changes.set(time,equipment);
+        if(item.after&&!reserved.has(time+hour)&&!kept.has(time+hour))changes.set(time+hour,item.after);
+        const basis=excel.importBasis(equipment);
+        const manual={...row.values},total=api.summarizeOccurrences(row.text);
+        const staged={basis,values:manual,text:row.text};
+        const check=excel.snapshot({id:ship.id,gang,equipment},row.key,row.text,total,true,staged);
+        // An empty source time stays empty even if a phrase has a local default.
+        for(const [code,auto] of Object.entries(check.automatic))if(auto&&!Object.hasOwn(manual,code))manual[code]='';
+        row.issues.push(...check.issues);
+        if(row.text)texts[row.key]=row.text;
+        if(Object.keys(manual).length)values[row.key]=manual;
+        bases[row.key]=basis;
+        preview.set(row.key,staged);
+      }
+      if(!list.length)continue;
+      if(list.some(r=>!r.skip)){
+        ship.gangs=Math.max(ship.gangs,gang);
+        preserveUntil(Infinity);
+        timeline.changes=[...changes].sort((a,b)=>a[0]-b[0]).map(([time,equipment])=>({time,equipment}));
+        timelines[groupKey]=timeline;
+      }
+      const last=list.at(-1);
+      let next=last.time+hour;
+      while(kept.has(next))next+=hour;
+      summary.push({gang,last,next,equipment:equipmentAt(next),added:list.filter(r=>!r.skip).length});
+    }
+    if(!rows.length)throw Error('Selecione pelo menos um terno e um horário.');
+    const end=Math.max(...rows.map(r=>r.time));
+    const model=engine.analyze(ship,period(end),false,preview);
+    return {ship,data,original:source.original,summary,rows,notes,model,count:preview.size};
+  }
+  const el=(type,text='',cls='')=>{
+    const node=document.createElement(type);node.className=cls;node.textContent=text;return node;
+  };
+  const $=id=>document.getElementById(id);
+  const launch=el('button','Importar operação do Excel');launch.id='import-open';launch.type='button';
+  const picker=el('input');picker.type='file';picker.id='import-file';picker.hidden=true;picker.accept='.xlsm,.xlsx';
+  const bar=document.querySelector('#ships-view .ship-source');
+  bar.firstElementChild.replaceWith(launch,picker);
+  const dialog=el('dialog','','av-dialog');dialog.id='import-dialog';dialog.setAttribute('aria-labelledby','import-title');
+  dialog.innerHTML='<form><div class="av-form-head"><div class="av-split"><h2 id="import-title">Importar operação do Excel</h2><button type="button" class="av-close" aria-label="Fechar">×</button></div><small id="import-source"></small></div><div class="av-form-body" id="import-body"></div><div class="av-actions"><span role="alert" id="import-error" class="av-error"></span><button type="button" id="import-cancel">Cancelar</button><button type="submit" class="av-primary" id="import-confirm" disabled>Importar e continuar</button></div></form>';
+  document.body.append(dialog);
+  const body=$('import-body'),error=$('import-error'),confirm=$('import-confirm');
+  launch.onclick=()=>{picker.value='';picker.click();};
+  dialog.querySelector('.av-close').onclick=$('import-cancel').onclick=()=>dialog.close();
+  let token=0;
+  dialog.addEventListener('close',()=>{token++;body.replaceChildren();dialog.querySelector('form').onsubmit=null;picker.value='';});
+  const field=(title,node)=>{
+    const wrap=el('label','','av-field');wrap.append(el('span',title),node);return wrap;
+  };
+  const input=(id,value,type='text')=>{
+    const node=el('input');node.type=type;node.id=id;node.value=value;return node;
+  };
+  const select=(id,choices)=>{
+    const node=el('select');node.id=id;
+    for(const [key,name] of choices)node.add(new Option(name,key));
+    return node;
+  };
+  function showPreview(book){
+    const source=snapshot(),fleet=source.data.fleet;
+    const id=crypto.randomUUID?.()||'import-'+Date.now();
+    body.replaceChildren();
+    const name=input('import-name',book.ship.name),berth=input('import-berth',book.ship.berth);
+    name.required=true;name.maxLength=100;name.placeholder='Nome do navio';
+    berth.placeholder='Ex. 04';berth.maxLength=3;
+    const target=select('import-target',[]);
+    const header=el('div','','imp-fields');
+    header.append(field('Navio',name),field('Berço',berth),field('Destino',target));
+    function targets(){
+      const matches=fleet.ships.slice(0,fleet.count).filter(s=>s.name.trim()&&normalize(s.name)===normalize(name.value));
+      target.replaceChildren();
+      for(const ship of matches)target.add(new Option('Completar '+ship.name+' · '+(ship.berth?'berço '+ship.berth:'sem berço'),ship.id));
+      target.add(new Option('Criar nova operação','new'));
+    }
+    targets();
+    const choose=el('div','','imp-groups'),result=el('div','','imp-result'),controls={};
+    body.append(header,el('h3','Primeira escala de cada aba'),el('small','Confira a data do bloco que começa na linha 19, inclusive se os primeiros horários estiverem vazios. As datas sugeridas vêm dos horários salvos no Excel.'),choose,result);
+    for(const group of book.groups){
+      const g=group.gang,row=el('div','','imp-group');
+      const enabled=input('import-use-'+g,'','checkbox');enabled.checked=true;
+      const lab=el('label','','av-check');lab.append(enabled,el('strong',window.vosGangLabel(g)));
+      const date=input('import-date-'+g,group.date,'date');
+      const shift=select('import-shift-'+g,[['','Selecione'],[7,'07–13'],[13,'13–19'],[19,'19–01'],[1,'01–07']]);shift.value=group.shift||'';
+      date.setAttribute('aria-label','Data da primeira escala do '+g+'° terno');shift.setAttribute('aria-label','Primeira escala do '+g+'° terno');
+      const count=el('small',group.rows.length+(group.rows.length===1?' horário':' horários'));
+      controls[g]={enabled,date,shift,excluded:new Set()};
+      row.append(lab,count,date,shift);choose.append(row);
+      if(book.groups.length>1){
+        const copy=el('button','Aplicar aos demais');copy.type='button';
+        copy.onclick=()=>{for(const c of Object.values(controls)){c.date.value=date.value;c.shift.value=shift.value;}update();};
+        row.append(copy);
+      }
+      const details=el('details','','imp-lines');details.append(el('summary','Conferir e selecionar horários'));
+      for(const item of group.rows){
+        const line=el('label'),box=input('import-row-'+g+'-'+item.n,'','checkbox');box.checked=true;
+        const label=el('span'),info=el('span'),numbers=Object.entries(item.values).map(([k,v])=>k+' '+v).join(' · ');
+        info.append(label,el('small',numbers),el('small',item.text));
+        line.append(box,info);details.append(line);
+        box.onchange=()=>{if(box.checked)controls[g].excluded.delete(item.n);else controls[g].excluded.add(item.n);update();};
+        item.label=label;
+      }
+      choose.append(details);
+      enabled.onchange=()=>{date.disabled=shift.disabled=details.hidden=!enabled.checked;update();};
+      date.onchange=shift.onchange=update;
+    }
+    let plan,continuation='',delay;
+    dialog.addEventListener('close',()=>clearTimeout(delay),{once:true});
+    function update(){
+      clearTimeout(delay);result.replaceChildren();error.textContent='';confirm.disabled=true;plan=null;
+      const groups={};
+      for(const group of book.groups){
+        const g=group.gang,ctrl=controls[g];
+        const choice=groups[g]={date:ctrl.date.value,shift:+ctrl.shift.value,enabled:ctrl.enabled.checked,excluded:ctrl.excluded};
+        for(const item of group.rows){
+          const time=engine.stamp(choice)+(item.block*6+item.hour)*hour;
+          item.label.textContent='Linha '+item.n+' · '+(choice.shift&&Number.isFinite(time)?when(time)+' · ':'')+eq(item.equipment);
+          item.label.parentElement.querySelectorAll('.imp-note').forEach(n=>n.remove());
+        }
+      }
+      try{
+        plan=prepare(book,{id,name:name.value,berth:berth.value.trim().replace(/^(?:JBS\s*)?0*([1-4])$/i,'0$1'),target:target.value,groups},source);
+      }catch(e){error.textContent=e.message;return;}
+      const {summary,rows,count,model,notes}=plan;
+      const kept=rows.length-count;
+      const title=el('div','','av-split');title.append(el('h3','Prévia da operação'),el('strong',count+' para importar · '+kept+' já salvos'));
+      result.append(title);
+      if(kept)result.append(el('small','Horários já preenchidos no site serão mantidos por inteiro.'));
+      for(const row of rows){
+        const note=row.skip?'Já salvo no site. Será mantido.':row.issues.join(' · ');
+        if(note)row.label.parentElement.append(el('small',note,'imp-note'));
+      }
+      const grid=el('div','','imp-table');
+      for(const text of ['Terno','Equipamento','Último no arquivo','Novos'])grid.append(el('small',text));
+      for(const s of summary)grid.append(el('b',s.gang+'°'),el('span',eq(s.last.equipment)),el('span',when(s.last.time)),el('span',s.added));
+      result.append(grid);
+      const {hatch,gear,places}=model.overview;
+      const open=hatch.bays.filter(b=>b.open).map(b=>'bay '+b.bay+' ('+b.open+')');
+      const problems=rows.filter(r=>!r.skip&&r.issues.length);
+      const hatchUncertain=problems.some(r=>r.issues.some(s=>/tampas|observa/i.test(s)))||hatch.unknown||hatch.shortages.length;
+      const uncertain=hatchUncertain||problems.some(r=>r.issues.some(s=>/gearbox/i.test(s)))||gear[20].unmatched||gear[40].unmatched;
+      const balances=el('div','','imp-balances');
+      balances.append(el('strong','Saldo pelas frases reconhecidas'),el('span','Tampas abertas · '+(open.join(', ')||(hatchUncertain?'a conferir':'nenhuma registrada'))),
+        el('span','Gearboxes em terra · '+[20,40].map(size=>size+' pés ('+gear[size].balance+')').join(' · ')));
+      const positions=Object.entries(places).map(([name,p])=>eq(name)+' na bay '+p.bay);
+      if(positions.length)balances.append(el('span','Última posição conhecida · '+positions.join(', ')));
+      if(uncertain)balances.append(el('small','Saldo parcial. Confira as observações e os saldos iniciais em Análise operacional.','imp-note'));
+      result.append(balances);
+      if(problems.length||notes.length){
+        const review=el('details','','imp-warnings');review.append(el('summary','Conferir antes de continuar · '+(problems.length+notes.length)));
+        for(const row of problems)review.append(el('div',row.gang+'° terno · '+when(row.time)+' · '+row.issues.join(' · ')));
+        for(const note of notes)review.append(el('div',note));
+        result.append(review);
+      }
+      if(!count){error.textContent='Todos os horários selecionados já estão salvos.';return;}
+      if(problems.some(row=>row.invalid)){
+        error.textContent='Há células inválidas. Corrija o arquivo ou desmarque os horários indicados.';return;
+      }
+      const choices=summary.filter(s=>s.added).map(s=>[s.gang,s.gang+'° terno · '+when(s.next)+' · '+eq(s.equipment)]);
+      const resume=select('import-resume',[...choices,['analysis','Abrir análise operacional']]);
+      if(Array.from(resume.options).some(o=>o.value===continuation))resume.value=continuation;
+      resume.onchange=()=>{continuation=resume.value;};
+      result.append(field('Continuar em',resume));
+      confirm.disabled=false;
+    }
+    name.oninput=()=>{targets();confirm.disabled=true;clearTimeout(delay);delay=setTimeout(update,180);};
+    berth.oninput=target.onchange=update;
+    dialog.querySelector('form').onsubmit=event=>{
+      event.preventDefault();if(!plan||confirm.disabled)return;
+      confirm.disabled=true;
+      const resume=$('import-resume').value;
+      try{commit(plan);}catch(e){error.textContent=e.message;return;}
+      const latest=plan.summary.reduce((a,b)=>a.last.time>b.last.time?a:b);
+      const chosen=plan.summary.find(g=>g.gang===+resume)||latest;
+      const start=period(resume==='analysis'?latest.last.time:chosen.next);
+      dialog.close();
+      api.open(plan.ship,{...start,gang:chosen.gang});
+      if(resume==='analysis')$('nav-analysis').click();
+      const toast=el('div',plan.ship.name+' · '+plan.count+(plan.count===1?' horário importado':' horários importados'),'imp-toast');
+      toast.setAttribute('role','status');document.body.append(toast);setTimeout(()=>toast.remove(),3800);
+    };
+    update();
+  }
+  picker.onchange=async()=>{
+    const file=picker.files[0];if(!file)return;
+    const loading=++token;
+    confirm.disabled=true;error.textContent='';
+    $('import-source').textContent=file.name+' · Leitura local, sem executar macros.';
+    body.textContent='Lendo os ternos e horários…';dialog.showModal();
+    try{
+      const book=await window.vosWorkbook.read(file);
+      if(token===loading&&dialog.open)showPreview(book);
+    }catch(e){
+      if(token!==loading||!dialog.open)return;
+      body.textContent=e.name==='Error'?e.message:'Não foi possível ler esta planilha. Confira se o arquivo está salvo e sem senha.';
+      const retry=el('button','Escolher outro arquivo');retry.type='button';
+      retry.onclick=()=>{dialog.close();launch.click();};
+      body.append(retry);
+    }
+  };
+})();

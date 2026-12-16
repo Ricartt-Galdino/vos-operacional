@@ -213,7 +213,22 @@
   window.openGangAtHour=(context,hour)=>{window.openGangPhrases(context);switchHour(phraseDate,phraseShift,hour);};
 
 
-  const breadcrumb=document.createElement('div');breadcrumb.className='vos-breadcrumb';breadcrumb.innerHTML='<span class="breadcrumb-ship"></span><span class="breadcrumb-separator">›</span><span class="breadcrumb-gang"></span><span class="breadcrumb-separator">›</span><span class="breadcrumb-hour"></span><span class="equipment-chip"></span><small class="breadcrumb-date"></small>';section.prepend(breadcrumb);
+  const breadcrumb=document.createElement('div');breadcrumb.className='vos-breadcrumb';breadcrumb.innerHTML='<span class="breadcrumb-ship"></span><span class="breadcrumb-separator">›</span><span class="breadcrumb-gang"></span><span class="breadcrumb-separator">›</span><span class="breadcrumb-hour"></span><label class="equipment-control"><span class="equipment-chip"></span><select id="hour-equipment" aria-label="Equipamento a partir desta hora"></select></label><small class="breadcrumb-date"></small>';section.prepend(breadcrumb);
+  const equipmentPicker=$('hour-equipment');
+  for(const equipment of window.vosExcel.equipmentOptions){const option=document.createElement('option');option.value=equipment;option.textContent=equipment?equipment.replace(/^([A-Z]+)(\d+)$/i,'$1 $2'):'Sem equipamento';equipmentPicker.append(option);}
+  function syncHourEquipment(){if(gangContext)gangContext={...gangContext,equipment:window.vosExcel.equipmentFor(gangContext,contextKey())};}
+  window.setGangHourEquipment=(context,equipment)=>{
+    const key=JSON.stringify([context.id,context.gang,phraseDate,phraseShift,phraseHour]);
+    if(!window.vosExcel.setEquipment(context,key,equipment))return false;
+    if(gangContext?.id===context.id&&gangContext.gang===context.gang){syncHourEquipment();updateBreadcrumb();updateText();window.dispatchEvent(new CustomEvent('vos-context',{detail:gangContext}));}
+    window.dispatchEvent(new Event('vos-equipment-updated'));
+    return true;
+  };
+  equipmentPicker.addEventListener('change',()=>{
+    if(!gangContext)return;
+    if(window.setGangHourEquipment(gangContext,equipmentPicker.value))showCopyToast((equipmentPicker.selectedOptions[0]?.textContent||'Sem equipamento')+' a partir de '+hourName(phraseHour)+' · segue até nova troca',accentByGang[gangContext.gang]);
+    else updateBreadcrumb();
+  });
   const ternoSelector=document.createElement('div');ternoSelector.id='terno-selector';ternoSelector.setAttribute('aria-label','Selecionar terno');schedule.prepend(ternoSelector);ternoSelector.setAttribute('role','group');
   const accentByGang={1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#7c3aed',5:'#0e7490'};
   function updateAccent(gang){const accent=accentByGang[Number(gang)]||accentByGang[1];document.documentElement.style.setProperty('--accent',accent);document.documentElement.style.setProperty('--accent-soft',Number(gang)===2?'#dcfce7':Number(gang)===3?'#fef3c7':'#dbeafe');document.documentElement.dataset.terno=String(gang||1);}
@@ -228,16 +243,19 @@
     const chip=breadcrumb.querySelector('.equipment-chip');
     chip.hidden=false;
     chip.textContent=gangContext.equipment?(gangContext.equipment||'').replace(/^([A-Z]+)(\d+)$/i,'$1 $2'):'Sem equipamento';
+    equipmentPicker.value=gangContext.equipment||'';
+    equipmentPicker.title='Alterar equipamento a partir de '+hourName(phraseHour)+'. Segue nos próximos horários até nova troca; horários anteriores são preservados.';
+    equipmentPicker.setAttribute('aria-label','Equipamento do '+gangLabel(gangContext.gang)+' a partir de '+hourName(phraseHour));
     breadcrumb.querySelector('.breadcrumb-date').textContent=phraseDate.split('-').reverse().join('/')+' · Escala '+padHour(phraseShift)+'–'+padHour((phraseShift+6)%24);
   }
   window.setGangPhraseContext=info=>{
-    saveHourlyText();gangContext={...info};
+    saveHourlyText();gangContext={...info};syncHourEquipment();
     updateAccent(info.gang);document.querySelector('.title h1').textContent='Preenchimento';renderGlobalShips();
 
 
 
     window.dispatchEvent(new CustomEvent('vos-context',{detail:gangContext}));
-    const stored=hourlyTexts[contextKey()];$('phrase-result').value=typeof stored==='string'?groupSameCodes(stored):'';
+    const stored=hourlyTexts[contextKey()];$('phrase-result').value=typeof stored==='string'?(window.vosExcel.isImported(contextKey())?stored:groupSameCodes(stored)):'';
     lastText=$('phrase-result').value;selected=[];history.length=0;renderTernoSelector();renderSchedule();updateText();updateBreadcrumb();
   };
   if(typeof window.openGangPhrases!=='function')window.openGangPhrases=info=>{window.setGangPhraseContext(info);document.querySelector('main > .title')?.removeAttribute('hidden');section.removeAttribute('hidden');window.showVosView?.('phrases');};
@@ -259,11 +277,19 @@
   function switchHour(date,shift,hour){
     try{localStorage.setItem(scheduleSelectionKey,JSON.stringify({date,shift,hour}));}catch{}
     saveHourlyText();phraseDate=date;phraseShift=shift;phraseHour=hour;
+    syncHourEquipment();
     const stored=hourlyTexts[contextKey()];$('phrase-result').value=typeof stored==='string'?stored:'';
-    $('phrase-result').value=groupSameCodes($('phrase-result').value);lastText=$('phrase-result').value;selected=[];history.length=0;renderSchedule();updateText();
+    if(!window.vosExcel.isImported(contextKey()))$('phrase-result').value=groupSameCodes($('phrase-result').value);
+    lastText=$('phrase-result').value;selected=[];history.length=0;renderSchedule();updateText();
+    if(gangContext)window.dispatchEvent(new CustomEvent('vos-context',{detail:gangContext}));
   }
   $('phrase-date').addEventListener('change',event=>{if(event.target.value)switchHour(event.target.value,phraseShift,phraseHour);else event.target.value=phraseDate;});
-  $('global-ship-select')?.addEventListener('change',event=>{let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}const ship=fleet?.ships?.find(s=>s.id===event.target.value);if(ship)window.openGangPhrases({id:ship.id,name:ship.name,gang:1,equipment:ship.equipment?.[0]||''});});
+  $('global-ship-select')?.addEventListener('change',event=>{
+    if(!$('analysis-view').hidden)return;
+    let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}
+    const ship=fleet?.ships?.find(s=>s.id===event.target.value);
+    if(ship)window.openGangPhrases({id:ship.id,name:ship.name,gang:1,equipment:ship.equipment?.[0]||''});
+  });
   renderGlobalShips();
   window.addEventListener('vos-fleet-updated',renderGlobalShips);
   window.addEventListener('vos-ship-removed',event=>{
@@ -336,8 +362,11 @@
     }
     return totals;
   }
-  function hatchBalances(records){
-    const bays=new Map(),hours=new Map(),events=[];let unknown=0;
+  function hatchBalances(records,initial={}){
+    const bays=new Map(),hours=new Map(),events=[],shortages=[];let unknown=0;
+    for(const [bay,open] of Object.entries(initial)){
+      if(Number.isSafeInteger(open)&&open>0)bays.set(bay,{bay,open,initial:open,opened:0,closed:0,unmatched:0});
+    }
     for(const record of records){
       for(const line of record.text.split('\n')){
         if(!/^\s*HCT\s*:/i.test(line))continue;
@@ -348,21 +377,25 @@
           events.push({...movement,time:record.time,gang:record.gang,label:record.label,date:record.date,sequence:events.length});
           if(!bay)continue;
           const hour=hours.get(record.time)||new Map();hours.set(record.time,hour);
-          const event=hour.get(bay)||{opened:0,closed:0,gangs:new Set(),movements:[]};
-          event[action]+=quantity;event.gangs.add(record.gang);event.movements.push(movement);hour.set(bay,event);
+          const event=hour.get(bay)||{opened:0,closed:0};
+          event[action]+=quantity;hour.set(bay,event);
         }
       }
     }
-    for(const [,hour] of [...hours].sort((a,b)=>a[0]-b[0]))for(const [bay,event] of hour){
-      const state=bays.get(bay)||{bay,open:0,balance:0,opened:0,closed:0,unmatched:0,ambiguous:false};
-      if(event.gangs.size===1){
-        for(const movement of event.movements){state.balance+=(movement.action==='opened'?1:-1)*movement.quantity;state.unmatched=Math.max(state.unmatched,Math.max(0,-state.balance));}
-      }else{state.balance+=event.opened-event.closed;state.unmatched=Math.max(state.unmatched,Math.max(0,-state.balance));}
-      state.open=Math.max(0,state.balance);state.opened+=event.opened;state.closed+=event.closed;
-      if(event.opened&&event.closed&&event.gangs.size>1)state.ambiguous=true;
+    for(const [time,hour] of [...hours].sort((a,b)=>a[0]-b[0]))for(const [bay,event] of hour){
+      const state=bays.get(bay)||{bay,open:0,opened:0,closed:0,unmatched:0};
+      // A tampa pertence ao navio, não ao terno. Os registros só informam a
+      // hora: some as ações da bay antes de calcular o saldo, sem inventar
+      // uma sequência pela ordem das frases ou pela numeração dos ternos.
+      const available=state.open+event.opened;
+      if(event.closed>available)shortages.push({time,bay,available,closed:event.closed});
+      if(!state.open&&event.opened)state.since=time;
+      state.unmatched+=Math.max(0,event.closed-available);
+      state.open=Math.max(0,available-event.closed);
+      state.opened+=event.opened;state.closed+=event.closed;
       bays.set(bay,state);
     }
-    return {bays:[...bays.values()].sort((a,b)=>(b.open>0)-(a.open>0)||Number(a.bay)-Number(b.bay)),unknown,events:events.sort((a,b)=>a.time-b.time||a.sequence-b.sequence)};
+    return {bays:[...bays.values()].sort((a,b)=>(b.open>0)-(a.open>0)||Number(a.bay)-Number(b.bay)),unknown,shortages,events:events.sort((a,b)=>a.time-b.time||a.sequence-b.sequence)};
   }
   const summaryPanel=document.createElement('section');summaryPanel.className='occurrence-summary';summaryPanel.setAttribute('aria-label','Resumo de ocorrências');
   summaryPanel.innerHTML='<div class="summary-top"><div><h3>Resumo de ocorrências</h3><div id="summary-context"></div></div><div class="summary-scope" role="group" aria-label="Período do resumo"><button id="summary-hour" type="button" aria-pressed="true">Esta hora</button><button id="summary-shift" type="button" aria-pressed="false">Escala inteira</button></div></div><div id="occurrence-totals"></div><div id="occurrence-codes"></div><div id="summary-copy-status" role="status" aria-live="polite"></div><textarea id="summary-copy-manual" aria-label="Valores HCM e HCT para copiar" hidden readonly></textarea>';
@@ -401,7 +434,7 @@
       const stamp=time(date,shift,hour);
       if(stamp<=cutoff)records.push({time:stamp,text,gang,date:new Date(stamp).toISOString().slice(0,10),label:padHour((shift+hour)%24)+'×'+padHour((shift+hour+1)%24)});
     }
-    const {bays,unknown,events}=hatchBalances(records);
+    const {bays,unknown,events}=hatchBalances(records,window.vosAnalysis?.initialHatches(gangContext.id));
     if(!bays.length&&!unknown&&!period.opened&&!period.closed)return null;
     const movement=summaryNode('dd',period.opened+' '+(period.opened===1?'abertura':'aberturas')+' · '+period.closed+' '+(period.closed===1?'fechamento':'fechamentos'),'hatch-movements');
     const moves=period.opened+period.closed;
@@ -409,33 +442,30 @@
     output.append(summaryNode('dt','Movimentos de tampas'),movement);
     const block=summaryNode('dd',null,'hatch-status');
     const total=bays.reduce((sum,bay)=>sum+bay.open,0);
-    const incomplete=Boolean(unknown||bays.some(bay=>bay.unmatched||bay.ambiguous));
-    const answer=summaryNode('strong',total?String(total):incomplete?'Conferir':'Nenhuma','hatch-status-total');
+    const incomplete=Boolean(unknown||bays.some(bay=>bay.unmatched));
+    const answer=summaryNode('strong',incomplete?'Conferir':total?String(total):'Nenhuma','hatch-status-total');
     const dot=summaryNode('i',null,'hatch-dot '+(incomplete?'is-incomplete':total?'is-open':'is-closed'));dot.setAttribute('aria-hidden','true');answer.prepend(dot);block.append(answer);
     const lastTime=events.at(-1)?.time;
     const latest=events.filter(event=>event.time===lastTime);
     const last=latest.at(-1);
-    const sameAction=last&&latest.every(event=>event.action===last.action&&event.bay===last.bay);
-    const singleGang=last&&latest.every(event=>event.gang===last.gang);
     let note='';
-    if(total)note=bays.filter(bay=>bay.open).map(bay=>bay.open+' '+(bay.open===1?'tampa':'tampas')+' bay '+bay.bay).join(' · ');
-    else if(last&&singleGang&&last.bay){const qty=last.quantity;note='Última ação: '+(last.action==='opened'?'abriu ':'fechou ')+qty+' '+(qty===1?'tampa':'tampas')+' bay '+last.bay+' ('+last.label+')';}
-    else if(last&&sameAction&&last.bay){const qty=latest.reduce((sum,event)=>sum+event.quantity,0);note='Últimos registros: '+(last.action==='opened'?'abertura de ':'fechamento de ')+qty+' tampas bay '+last.bay+' ('+last.label+')';}
-    else if(last)note='Mais de uma ação no último horário ('+last.label+'). Veja o histórico.';
+    if(total)note=(incomplete?'Saldo parcial dos registros reconhecidos: ':'')+bays.filter(bay=>bay.open).map(bay=>bay.open+' '+(bay.open===1?'tampa':'tampas')+' bay '+bay.bay).join(' · ');
+    else if(latest.length===1&&last.bay){const qty=last.quantity;note='Última ação: '+(last.action==='opened'?'abriu ':'fechou ')+qty+' '+(qty===1?'tampa':'tampas')+' bay '+last.bay+' ('+last.label+')';}
+    else if(last){const opened=latest.reduce((sum,event)=>sum+(event.action==='opened'?event.quantity:0),0),closed=latest.reduce((sum,event)=>sum+(event.action==='closed'?event.quantity:0),0);note='Último horário ('+last.label+'): '+opened+' '+(opened===1?'abertura':'aberturas')+' · '+closed+' '+(closed===1?'fechamento':'fechamentos')+'.';}
     if(note)block.append(summaryNode('small',note,total?'hatch-open-list':'hatch-last-action'));
-    if(incomplete)block.append(summaryNode('small','Saldo a conferir: há movimentos sem abertura anterior, sequência indefinida ou bay não identificada.','hatch-bay-warning'));
-    block.append(summaryNode('small','Saldo do navio · todos os ternos · até '+hourName(throughHour),'hatch-status-context'));
+    for(const bay of bays.filter(bay=>bay.unmatched))block.append(summaryNode('small','Bay '+bay.bay+': '+bay.unmatched+' '+(bay.unmatched===1?'fechamento sem abertura registrada':'fechamentos sem abertura registrada')+' até esse horário. Confira se já havia tampas abertas antes dos registros.','hatch-bay-warning'));
+    if(unknown)block.append(summaryNode('small',unknown+' '+(unknown===1?'frase HCT sem quantidade ou bay reconhecida.':'frases HCT sem quantidade ou bay reconhecida.')+' Confira no histórico e no preenchimento.','hatch-bay-warning'));
     output.append(summaryNode('dt','Tampas em aberto'),block);
     const extra=summaryNode('div',null,'hatch-breakdown');
     const table=document.createElement('table');table.className='hatch-table';table.setAttribute('aria-label','Aberturas, fechamentos e saldo por bay do navio');
     const head=table.createTHead().insertRow();for(const title of ['Bay','Abriu','Fechou','Em aberto']){const cell=document.createElement('th');cell.scope='col';cell.textContent=title;head.append(cell);}
     const tbody=table.createTBody();
     for(const bay of bays){
-      const card=tbody.insertRow();card.className='hatch-bay'+(bay.unmatched||bay.ambiguous?' is-incomplete':bay.open?' is-open':' is-closed');
+      const card=tbody.insertRow();card.className='hatch-bay'+(bay.unmatched?' is-incomplete':bay.open?' is-open':' is-closed');
       card.dataset.bay=bay.bay;
-      for(const value of ['Bay '+bay.bay,String(bay.opened),String(bay.closed)])card.insertCell().textContent=value;
+      for(const value of ['Bay '+bay.bay+(bay.initial?' · saldo inicial '+bay.initial:''),String(bay.opened),String(bay.closed)])card.insertCell().textContent=value;
       const balance=card.insertCell();balance.className='hatch-bay-balance';balance.textContent=bay.open?String(bay.open):'—';balance.setAttribute('aria-label',bay.open+' '+(bay.open===1?'tampa aberta':'tampas abertas'));
-      if(bay.unmatched||bay.ambiguous){balance.append(summaryNode('small','conferir','hatch-bay-warning'));balance.title=bay.unmatched?bay.unmatched+' fechamentos sem abertura anterior registrada':'Abertura e fechamento em ternos diferentes na mesma hora: confira a sequência.';}
+      if(bay.unmatched){balance.append(summaryNode('small','conferir','hatch-bay-warning'));balance.title=bay.unmatched+' fechamentos sem abertura anterior registrada';}
     }
     if(bays.length)extra.append(table);
     if(unknown)extra.append(summaryNode('small','Registros sem quantidade ou bay reconhecida não entram no saldo por bay.','hatch-bay-warning'));
@@ -467,6 +497,29 @@
     phraseEditor.scrollIntoView?.({behavior:'smooth',block:'center'});
     window.vosExcel.focusField(code);
   }
+  window.vosRecords={
+    summarizeOccurrences,parseHatchMovements,hatchBalances,brasiliaSchedule,switchHour,
+    applyImport(texts){
+      hourlyTexts=texts;
+      phraseInput.value=hourlyTexts[contextKey()]||'';
+    },
+    codes:()=>entries.map(e=>e.name.trim().toUpperCase()),
+    generic:(code,body)=>body.trim().toLowerCase()===String(defaults[code]||addedPhrases[code]||(code==='CBR'?'Parada por quebra do guindaste.':'')).toLowerCase(),
+    texts:()=>({...hourlyTexts,[contextKey()]:phraseInput.value}),
+    open(ship,record,field,code){
+      const {date,shift,hour,gang}=record;
+      window.openGangPhrases({id:ship.id,name:ship.name,gang,equipment:ship.equipment?.[gang-1]||''});
+      if(date!==phraseDate||shift!==phraseShift||hour!==phraseHour)switchHour(date,shift,hour);
+      if(field==='equipment'){equipmentPicker.focus();return;}
+      if(!field&&!code)return;
+      if(code){reviewCode=code;reviewKey=contextKey();refreshPhraseHighlight();}
+      const mark=phraseHighlight.querySelector('mark');
+      phraseInput.scrollTop=mark?Math.max(0,mark.offsetTop-24):0;
+      if(field)window.vosExcel.focusField(field);
+      else {phraseInput.focus({preventScroll:true});phraseEditor.scrollIntoView?.({block:'center'});}
+    }
+  };
+  window.addEventListener('vos-analysis-settings',()=>{if(gangContext)updateOccurrenceSummary(false);});
   function reviewHours(hours,output) {
     const pending=hours.filter(hour=>hour.issues.length);
     if(!pending.length)return;

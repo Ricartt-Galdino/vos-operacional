@@ -31,6 +31,39 @@
   const overrides = read(rowKey);
   const basisKey='vos-calculation-basis-v1';
   const bases=read(basisKey);
+  const equipmentKey='vos-equipment-timeline-v1';
+  const equipmentTimelines=read(equipmentKey);
+  const equipmentOptions=['','STS01','STS02','MHC03','MHC05','MHC06'];
+  function equipmentPosition(key){
+    let parts;try{parts=JSON.parse(key);}catch{return null;}
+    if(!Array.isArray(parts)||parts.length!==5)return null;
+    const [id,gang,date,shift,hour]=parts;
+    if(typeof id!=='string'||!Number.isInteger(gang)||gang<1||gang>5||!/^\d{4}-\d{2}-\d{2}$/.test(date)||![1,7,13,19].includes(shift)||!Number.isInteger(hour)||hour<0||hour>5)return null;
+    const time=Date.parse(date+'T00:00:00Z')+(shift+hour)*3600000;
+    return Number.isFinite(time)?{id,gang,time,group:JSON.stringify([id,gang])}:null;
+  }
+  function equipmentFor(context,key){
+    const position=equipmentPosition(key),timeline=position&&equipmentTimelines[position.group];
+    if(!timeline)return context?.equipment||'';
+    const change=timeline.changes?.filter(change=>change.time<=position.time).sort((a,b)=>b.time-a.time)[0];
+    return change?change.equipment:(bases[key]?.equipment??timeline.initial??context?.equipment??'');
+  }
+  function setEquipment(context,key,equipment){
+    const position=equipmentPosition(key);
+    if(!position||context?.id!==position.id||context.gang!==position.gang||!equipmentOptions.includes(equipment))return false;
+    const previous=equipmentTimelines[position.group];
+    const timeline={initial:previous?.initial??bases[key]?.equipment??context.equipment??'',changes:[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment}].sort((a,b)=>a.time-b.time)};
+    equipmentTimelines[position.group]=timeline;
+    if(!persist(equipmentKey,equipmentTimelines)){if(previous)equipmentTimelines[position.group]=previous;else delete equipmentTimelines[position.group];return false;}
+    const until=timeline.changes.find(change=>change.time>position.time)?.time??Infinity;
+    // Preserve saved rates and manual values. Only the equipment changes from
+    // this hour up to the next explicit change for this ship and gang.
+    for(const [savedKey,saved] of Object.entries(bases)){
+      const savedPosition=equipmentPosition(savedKey);
+      if(savedPosition?.group===position.group&&savedPosition.time>=position.time&&savedPosition.time<until)saved.equipment=equipment;
+    }
+    return persist(basisKey,bases);
+  }
   let activeContext=null,activeText='',activeTotal=null;
   function persist(key,value){
     try{localStorage.setItem(key,JSON.stringify(value));return true;}
@@ -48,7 +81,8 @@
     let parts;try{parts=JSON.parse(key);}catch{continue;}
     if(!Array.isArray(parts)||parts.length!==5||(!texts[key]?.trim()&&!Object.keys(overrides[key]||{}).length))continue;
     const ship=fleet.ships?.find(ship=>ship.id===parts[0]);
-    basis({equipment:ship?.equipment?.[parts[1]-1]||''},key,true);
+    const context={equipment:ship?.equipment?.[parts[1]-1]||''};
+    basis({equipment:equipmentFor(context,key)},key,true);
   }
   const kind = context => /^(STS|MHC)/i.exec(context?.equipment || '')?.[1].toUpperCase();
   const hatchRate = context => rates['HCT_'+kind(context)];
@@ -143,8 +177,9 @@
   };
   const panel=document.createElement('section');
   panel.className='excel-panel';
-  panel.innerHTML='<header><h3></h3><button type="button" title="Copiar linha para o Excel" aria-label="Copiar linha para o Excel">⧉</button></header><div class="excel-scroll"><div class="excel-cells"></div></div><div role="status"></div>';
-  const cells=panel.querySelector('.excel-cells'), status=panel.querySelector('[role=status]');
+  panel.innerHTML='<header class="excel-context"><strong class="excel-context-ship"></strong><span class="excel-context-separator" aria-hidden="true">›</span><span class="excel-context-gang"></span><span class="excel-context-separator" aria-hidden="true">›</span><span class="excel-context-hour"></span><small class="excel-context-hint"></small></header><div class="excel-content"><h3>Dados para o Excel</h3><div class="excel-blocks"><section class="excel-block" aria-labelledby="excel-moves-heading"><header class="excel-block-heading"><h4 id="excel-moves-heading">Movimentos e desempenho</h4><button type="button" data-copy-block="moves"></button></header><div class="excel-scroll"><div class="excel-cells" data-block="moves"></div></div></section><section class="excel-block" aria-labelledby="excel-stops-heading"><header class="excel-block-heading"><h4 id="excel-stops-heading">Paradas operacionais</h4><button type="button" data-copy-block="stops"></button></header><div class="excel-scroll"><div class="excel-cells" data-block="stops"></div></div></section></div><div class="excel-protected" hidden></div><div class="excel-copy-status" role="status" aria-live="polite"></div></div>';
+  const content=panel.querySelector('.excel-content'),status=panel.querySelector('.excel-copy-status');
+  const movementCells=panel.querySelector('[data-block="moves"]'),delayCells=panel.querySelector('[data-block="stops"]');
   const inputs={};
   const origins={},resets={};
   let currentKey;
@@ -158,7 +193,7 @@
   const warning = document.createElement('div');
   warning.className = 'excel-phrase-warning';
   warning.setAttribute('role','status');
-  panel.append(warning);
+  content.append(warning);
   function updatePhraseWarnings() {
     const missing = [];
     for (const [field,input] of Object.entries(inputs)) {
@@ -172,7 +207,8 @@
     warning.textContent = missing.length ? 'Tempo sem frase no preenchimento · '+missing.join(', ') : '';
   }
   for(const field of fields){
-    if(field==='_'){cells.append(document.createElement('i'));continue;}
+    if(field==='_')continue;
+    const cells=field==='GUT'?panel.querySelector('.excel-protected'):fields.indexOf(field)<7?movementCells:delayCells;
     const label=document.createElement('label');label.textContent=field;
     label.className=timeFields.has(field)?'excel-time':counts.has(field)?'excel-count':field==='GUT'?'excel-locked-cell':'';
     const input=document.createElement('input');
@@ -216,26 +252,30 @@
   }
   const recalcNote=document.createElement('div');recalcNote.className='excel-recalculate';
   recalcNote.innerHTML='<span>Cálculo com as regras salvas nesta hora.</span><button type="button">Recalcular hora</button><span class="excel-recalculate-confirm" hidden>Usar os tempos e o equipamento atuais? Os ajustes manuais serão mantidos. <button type="button">Recalcular</button><button type="button">Cancelar</button></span>';
-  panel.append(recalcNote);
+  content.append(recalcNote);
   const recalcConfirm=recalcNote.querySelector('.excel-recalculate-confirm');
   recalcNote.querySelector('button').onclick=()=>{recalcConfirm.hidden=false;};
-  recalcConfirm.querySelector('button').onclick=()=>{bases[currentKey]={rates:{...rates},equipment:activeContext?.equipment||''};persist(basisKey,bases);recalcConfirm.hidden=true;window.dispatchEvent(new Event('vos-rates-updated'));};
+  recalcConfirm.querySelector('button').onclick=()=>{bases[currentKey]={...bases[currentKey],rates:{...rates},equipment:activeContext?.equipment||''};persist(basisKey,bases);recalcConfirm.hidden=true;window.dispatchEvent(new Event('vos-rates-updated'));};
   recalcConfirm.querySelector('button:last-child').onclick=()=>{recalcConfirm.hidden=true;};
-  const copyRowButton=panel.querySelector('button');
-  const copyDelaysButton=document.createElement('button');copyDelaysButton.type='button';
-  const copyActions=document.createElement('div');copyActions.className='excel-copy-actions';
-  copyRowButton.before(copyActions);copyActions.append(copyRowButton,copyDelaysButton);
+  const copyRowButton=panel.querySelector('[data-copy-block="moves"]');
+  const copyDelaysButton=panel.querySelector('[data-copy-block="stops"]');
+  const copyIcon='<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M12 7V3H3v9h4" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
   const groups=[
-    {button:copyRowButton,fields:fields.slice(0,7),label:'⧉ LOAD–HLT',start:'LOAD',range:'K:Q'},
-    {button:copyDelaysButton,fields:fields.slice(fields.indexOf('CMO')),label:'⧉ CMO–OTH',start:'CMO',range:'T:AE'}
+    {button:copyRowButton,fields:fields.slice(0,7),label:'Copiar movimentos',success:'Movimentos copiados',start:'LOAD',range:'K:Q'},
+    {button:copyDelaysButton,fields:fields.slice(fields.indexOf('CMO')),label:'Copiar paradas',success:'Paradas copiadas',start:'CMO',range:'T:AE'}
   ];
-  for(const group of groups){
-    group.button.textContent=group.label;
-    group.button.title='Copiar '+group.range+' — cole na célula '+group.start;
+  function resetCopyButton(group){
+    group.button.innerHTML=copyIcon;const caption=document.createElement('span');caption.textContent=group.label;group.button.append(caption);
+    group.button.classList.remove('copy-success');group.button.closest('.excel-block').classList.remove('is-copied');
+    group.button.title=group.label+' ('+group.fields[0]+' a '+group.fields.at(-1)+'). Cole em '+group.start+' no horário desejado · '+group.range;
     group.button.setAttribute('aria-label',group.button.title);
+  }
+  for(const group of groups){
+    resetCopyButton(group);
     group.button.onclick=()=>copyBlock(group);
   }
   async function copyBlock(group){
+    const copiedKey=currentKey;
     for(const field of group.fields){const input=inputs[field];
       if(!timeFields.has(field)||!input.value.trim())continue;
       input.value=normalizeTime(input.value);
@@ -246,24 +286,23 @@
     catch{
       const temp=document.createElement('textarea');temp.value=text;panel.append(temp);temp.select();
       let ok=false;try{ok=document.execCommand('copy');}catch{}
-      if(!ok){status.textContent='Pressione Ctrl+C e cole na célula '+group.start+'.';temp.onblur=()=>temp.remove();return;}
+      if(!ok){status.classList.add('copy-error');status.textContent='Pressione Ctrl+C e cole na célula '+group.start+'.';temp.setAttribute('aria-label',group.label+' — conteúdo para copiar');temp.onblur=()=>temp.remove();return;}
       temp.remove();
     }
-    status.textContent='Copiado. Cole na célula '+group.start+' do horário desejado.';
+    if(currentKey!==copiedKey)return;
+    status.classList.remove('copy-error');status.textContent=group.success+'. Cole na célula '+group.start+' do horário desejado.';
     clearTimeout(group.timer);
-    group.button.textContent='✓ '+group.start;
+    group.button.textContent='✓ '+group.success;
     group.button.classList.add('copy-success');
-    group.button.title='Copiado!';
+    group.button.closest('.excel-block').classList.add('is-copied');group.button.title=group.success+' — cole em '+group.start;
     group.button.setAttribute('aria-label','Bloco copiado — cole em '+group.start);
     group.timer=setTimeout(()=>{
-      group.button.textContent=group.label;
-      group.button.classList.remove('copy-success');
-      group.button.title='Copiar '+group.range+' — cole na célula '+group.start;
-      group.button.setAttribute('aria-label',group.button.title);
+      resetCopyButton(group);
     },2200);
   }
-  function calculateValues(context,text,total,key){
-    const saved=basis(context,key,Boolean(text.trim()||Object.keys(overrides[key]||{}).length));
+  function calculateValues(context,text,total,key,inspect=false,previewBasis){
+    context={...context,equipment:equipmentFor(context,key)};
+    const saved=previewBasis||(inspect?(bases[key]||{rates,equipment:context.equipment}):basis(context,key,Boolean(text.trim()||Object.keys(overrides[key]||{}).length)));
     const usedRates=saved.rates,usedContext={...context,equipment:saved.equipment};
     const heavy=[...text.matchAll(/^\s*HLT:\s*(?:Descarga excesso de|Carregamento de)\s+(\d+)/gim)].reduce((sum,m)=>sum+Number(m[1]),0);
     const values={GBM:total.gbm,HCM:total.opened+total.closed,HLL:heavy};
@@ -281,18 +320,19 @@
     return values;
   }
   function rowValue(field,key,automatic){
+    if(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field))return overrides[key][field];
     if(field==='GBM'&&automatic.GBM>0)return automatic.GBM;
     return overrides[key]?.[field]||automatic[field]||'';
   }
-  function snapshot(context,key,text,total){
-    const automatic=calculateValues(context,text,total,key);
+  function snapshot(context,key,text,total,inspect=false,preview=null){
+    const automatic=calculateValues(context,text,total,key,inspect,preview?.basis);
     const values={};
     const minutes={};
     const missingPhrases=[];
     const missingTimes=[];
     const invalid=[];
     for(const field of [...counts,...timeFields]){
-      const value=String(rowValue(field,key,automatic)).trim();
+      const value=String(preview?(preview.values[field]??''):rowValue(field,key,automatic)).trim();
       if(counts.has(field)){
         if(/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))) values[field]=Number(value);
         else if(value)invalid.push(field);
@@ -306,8 +346,9 @@
     }
     const divergences=['HCM','HLL'].filter(field=>overrides[key]?.[field]!==undefined&&Number(overrides[key][field])!==Number(automatic[field]||0)&&Number(automatic[field]||0)>0);
     const totalMinutes=Object.values(minutes).reduce((sum,value)=>sum+value,0);
-    const equipmentMismatch=Boolean(bases[key]?.equipment&&context?.equipment&&bases[key].equipment!==context.equipment);
-    const hasData=Boolean(text.trim()||Object.keys(overrides[key]||{}).length);
+    const equipment=preview?preview.basis.equipment:equipmentFor(context,key);
+    const equipmentMismatch=Boolean(bases[key]?.equipment&&equipment&&bases[key].equipment!==equipment);
+    const hasData=Boolean(text.trim()||Object.keys(preview?.values||overrides[key]||{}).length);
     const issues=[];
     if(missingPhrases.length)issues.push('Falta frase: '+missingPhrases.join(', '));
     if(missingTimes.length)issues.push('Falta tempo: '+missingTimes.join(', '));
@@ -317,27 +358,33 @@
     if(equipmentMismatch)issues.push('Equipamento alterado: confira o cálculo salvo');
     if(total.unknown)issues.push('Quantidade não reconhecida em HCT ou WCH');
     const state=!hasData?'empty':issues.length?'review':!Object.keys(values).length&&!Object.keys(minutes).length?'draft':'ready';
-    return {values,minutes,missingPhrases,missingTimes,invalid,divergences,totalMinutes,equipmentMismatch,hasData,issues,state};
+    const details=inspect?{automatic,manual:{...overrides[key]},savedEquipment:bases[key]?.equipment}:null;
+    return {values,minutes,missingPhrases,missingTimes,invalid,divergences,totalMinutes,equipmentMismatch,equipment,hasData,issues,state,...details};
   }
   function render(context,key,hour,text,total,section){
     if(!context)return;
-    if(currentKey!==key){clearFlashes();panel.querySelectorAll('.excel-review-target').forEach(node=>node.classList.remove('excel-review-target'));}
+    if(currentKey!==key){clearFlashes();for(const group of groups){clearTimeout(group.timer);resetCopyButton(group);}panel.querySelectorAll('.excel-review-target').forEach(node=>node.classList.remove('excel-review-target'));}
     currentKey=key;
-    activeContext=context;activeText=text;activeTotal=total;
+    activeContext={...context,equipment:equipmentFor(context,key)};activeText=text;activeTotal=total;
     phraseCodes = new Set(Object.keys(total.codes));
     if(!panel.isConnected)section.querySelector('.occurrence-summary').before(panel);
-    if(hour)panel.querySelector('h3').textContent='Linha para Excel · '+context.name+' · '+(window.vosGangLabel?.(context.gang)||`${context.gang}° TERNO`)+' · '+hour;
+    panel.querySelector('.excel-context-ship').textContent=context.name;
+    panel.querySelector('.excel-context-gang').textContent=window.vosGangLabel?.(context.gang)||`${context.gang}° TERNO`;
+    if(hour)panel.querySelector('.excel-context-hour').textContent=hour;
+    let date='';try{date=JSON.parse(key)[2]?.split('-').reverse().join('/')||'';}catch{}
+    const equipment=activeContext.equipment?.replace(/^([A-Z]+)(\d+)$/i,'$1 $2');
+    panel.querySelector('.excel-context-hint').textContent=(equipment?'Equipamento '+equipment:'Sem equipamento')+(date?' · '+date:'');
     const values=calculateValues(context,text,total,key);
     for(const [field,input] of Object.entries(inputs)){
-      input.dataset.auto=String(values[field]||'');
+      input.dataset.auto=bases[key]?.imported&&overrides[key]?.[field]===''?'':String(values[field]||'');
       input.placeholder=input.dataset.auto||'—';
-      if(field==='GBM')input.readOnly=values.GBM>0;
+      if(field==='GBM')input.readOnly=values.GBM>0&&!(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field));
       input.value=rowValue(field,key,values);
       if(timeFields.has(field))input.value=normalizeTime(input.value);
       if(field==='GUT'){input.value='';input.dataset.auto='';input.placeholder='';}
       input.setCustomValidity('');
     }
-    status.textContent='';
+    status.textContent='';status.classList.remove('copy-error');
     updatePhraseWarnings();
     updateOrigins();recalcConfirm.hidden=true;
     const saved=bases[key];recalcNote.querySelector('span').textContent=saved?'Regras salvas nesta hora'+(saved.equipment?' · '+saved.equipment:''):'Regras atuais para novos registros';
@@ -379,5 +426,10 @@
       if(currentKey===key&&!panel.closest('[hidden]'))(inputs[code]||cells[0]).scrollIntoView?.({behavior:'smooth',block:'nearest',inline:'center'});
     });
   }
-  window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
+  window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
+  window.vosExcel.importBasis=equipment=>({equipment,rates:{...rates},imported:true});
+  window.vosExcel.isImported=key=>Boolean(bases[key]?.imported);
+  window.vosExcel.applyImport=(values,history,timelines)=>{
+    Object.assign(overrides,values);Object.assign(bases,history);Object.assign(equipmentTimelines,timelines);
+  };
 })();
