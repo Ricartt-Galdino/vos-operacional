@@ -74,7 +74,7 @@
       const grid=(n=2)=>{const box=tag('div','av-form-grid');box.style.setProperty('--columns',n);body.append(box);return box;};
       body.append(heading('Período de trabalho','Somente nesta escala. Deixe em automático para conferir apenas lacunas entre registros.'));
       const windows=[];
-      for(let g=1;g<=ship.gangs;g++){
+      for(const g of new Set(engine.analyze(ship,schedule()).current.map(r=>r.gang))){
         const saved=p.windows?.[period]?.[g],choices=[['','Automático'],...hours];
         const start=select(choices,saved?.start??''),end=select(choices,saved?.end??'');
         grid().append(field(gang(g)+' · Primeira hora',start),field('Última hora · '+gang(g),end));
@@ -230,13 +230,35 @@
     };
     if(final){
       const bar=tag('div','av-final');
-      const done=options.finished===model.finalId;
-      const finish=button(done?'Reabrir conferência':'Concluir conferência','av-quiet',()=>saveReview({...options,finished:done?null:model.finalId}));
-      const blocked=!model.records.some(r=>r.data)?'Ainda não há lançamentos para conferir.':model.later?'Existem registros posteriores. Selecione a última escala para concluir.':pending.length?'Resolva as pendências antes de concluir.':'As alterações nos registros reabrem a conferência.';
-      finish.disabled=!done&&(!!pending.length||model.later||!model.records.some(r=>r.data));
+      const check=window.vosLaunch.checklist(model.records);
+      const done=options.finished===model.finalId&&!check.blocked;
+      const finish=button(done?'Reabrir conferência':'Concluir conferência','av-quiet',()=>{
+        const latest=engine.analyze(ship,schedule(),true);
+        if(latest.finalId!==model.finalId||(!done&&window.vosLaunch.checklist(latest.records).blocked))return refresh();
+        saveReview({...options,finished:done?null:model.finalId});
+      });
+      const blocked=!model.records.some(r=>r.data)?'Ainda não há lançamentos para conferir.':model.later?'Existem registros posteriores. Selecione a última escala para concluir.':pending.length?'Resolva as pendências antes de concluir.':check.storageError?'Não foi possível consultar os lançamentos.':check.blocked?'Confirme os lançamentos no Excel antes de concluir.':'As alterações nos registros reabrem a conferência.';
+      finish.disabled=!done&&(check.blocked||!!pending.length||model.later||!model.records.some(r=>r.data));
       bar.append(split(heading(done?'Conferência concluída':'Conferência final do navio',
         'Inclui registros anteriores até '+engine.dateLabel(end)+' · '+engine.label(end)+'. '+blocked),finish));
-      page.append(bar);
+      const progress=tag('div','av-excel-progress');
+      for(const {title,part,total,pending:items} of check.groups){
+        const item=tag('div','av-excel-item');
+        item.append(tag('strong','',title),tag('small','',total?(total-items.length)+' de '+total+' no Excel':'Sem lançamentos'));
+        if(items.length){
+          const {r,label}=items[0];
+          const next=button(label+' · '+gang(r.gang)+' · '+engine.dateLabel(r.time)+' · '+engine.label(r.time)+' →','av-open',()=>{
+            openRow(ship,r);
+            const target=document.querySelector('.xl-tracking button[data-part="'+part+'"]')||
+              (part==='phrases'?$('phrase-copy'):document.querySelector('[data-copy-block="'+part+'"]'));
+            target?.scrollIntoView?.({block:'center'});target?.focus({preventScroll:true});
+          });
+          next.dataset.pending=part;
+          item.append(next);
+        }
+        progress.append(item);
+      }
+      bar.append(progress);page.append(bar);
     }
     const stats=tag('div','av-stats'),matrix=tag('div','av-matrix');
     const warnings=pending.filter(i=>i.level==='warn').length,errors=pending.length-warnings;
@@ -246,18 +268,20 @@
     for(const [,name] of hourLabels())column.append(tag('span','av-column',name));
     matrix.append(column);
     const tones=['','#2563eb','#168348','#bf6900','#7c3aed','#0e7490'];
-    for(let g=1;g<=ship.gangs;g++){
+    const eligible=current.filter(r=>r.gang<=ship.gangs||r.data);
+    for(const g of new Set(current.map(r=>r.gang))){
       const line=tag('div','av-grid'),rows=current.filter(r=>r.gang===g);
       const name=tag('div','av-crew');
       name.style.setProperty('--crew',tones[g]);
       const cranes=[...new Set(rows.map(r=>r.equipment).filter(Boolean))];
-      name.append(tag('strong','',gang(g)),tag('small','',cranes.map(eq).join(' / ')||'Sem equipamento'));line.append(name);
+      name.append(tag('strong','',gang(g)+(g>ship.gangs?' · Encerrado':'')),tag('small','',cranes.map(eq).join(' / ')||'Sem equipamento'));line.append(name);
       for(const r of rows){
         const linked=pending.filter(i=>i.refs.includes(r)&&r.time===i.r.time);
         const level=linked.some(i=>i.level==='error')?'error':linked.length?'warn':r.data?'ok':'empty';
         if(level==='ok')clear++;
         const status=({error:'Corrigir',warn:'Conferir',ok:'Sem alerta',empty:'Vazio'})[level];
         const cell=button('','av-cell av-'+level,()=>openRow(ship,r));
+        if(g>ship.gangs&&!r.data)cell.disabled=true;
         cell.dataset.gang=g;cell.dataset.hour=r.hour;
         cell.append(tag('span','',status),tag('small','',eq(r.equipment)));
         cell.title=keyName(r)+' · '+eq(r.equipment)+' · '+(linked.map(i=>i.message).join(' / ')||status);
@@ -266,7 +290,7 @@
       }
       matrix.append(line);
     }
-    for(const [name,value,tone] of [['Inconsistências',errors,'error'],['Atenções',warnings,'warn'],['Horas sem alerta na escala',clear+'/'+(ship.gangs*6),'ok'],['Tampas em aberto',overview.hatch.unknown||overview.hatch.shortages.length?'Conferir':overview.hatch.bays.reduce((n,b)=>n+b.open,0),'plain']]){
+    for(const [name,value,tone] of [['Inconsistências',errors,'error'],['Atenções',warnings,'warn'],['Horas sem alerta na escala',clear+'/'+eligible.length,'ok'],['Tampas em aberto',overview.hatch.unknown||overview.hatch.shortages.length?'Conferir':overview.hatch.bays.reduce((n,b)=>n+b.open,0),'plain']]){
       const card=tag('div','av-stat av-'+tone);card.append(tag('small','',name),tag('strong','',value));stats.append(card);
     }
     const block=tag('section','av-card');
@@ -308,7 +332,7 @@
   function refresh(){
     clearTimeout(debounce);
     const ctx=window.getGangPhraseContext(),ships=engine.fleet();
-    const ship=shipById(page.hidden?ctx?.id:selectedId)||shipById(picker.value)||ships[0];
+    const ship=shipById(!$('overview-view').hidden?picker.value:page.hidden?ctx?.id:selectedId)||shipById(picker.value)||ships[0];
     if(ctx){
       const extra=engine.prefs(ctx.id).extra?.[engine.keyOf({...ctx,...schedule()})];
       extraButton.textContent=extra?'Bays e intervalos · Editar':'Bays e intervalos';
@@ -327,8 +351,9 @@
       render(ship,model);
     }
   }
+  window.addEventListener('vos-launch-updated',()=>{if(final&&!page.hidden)refresh();});
   const queue=()=>{clearTimeout(debounce);debounce=setTimeout(refresh,180);};
-  for(const name of ['vos-progress-updated','vos-equipment-updated','vos-fleet-updated'])window.addEventListener(name,queue);
+  for(const name of ['vos-progress-updated','vos-equipment-updated','vos-fleet-updated','vos-records-synced'])window.addEventListener(name,queue);
   window.addEventListener('vos-context',()=>{if(!page.hidden)refresh();});
   window.addEventListener('vos-view',event=>{
     const view=event.detail;
@@ -339,12 +364,13 @@
       returning=null;
       refresh();
     }else{
-      if(view==='ships'){returning=null;picker.value=window.getGangPhraseContext()?.id||picker.value;}
+      if(view==='ships'||view==='overview')returning=null;
+      if(view==='ships')picker.value=window.getGangPhraseContext()?.id||picker.value;
       queue();
     }
   });
   picker.addEventListener('change',()=>{
-    if(page.hidden)return;
+    if(page.hidden){if(!$('overview-view').hidden)queue();return;}
     selectedId=picker.value;filter='all';gangFilter=0;final=false;refresh();
   });
   $('phrase-date').addEventListener('change',()=>{if(!page.hidden)refresh();});

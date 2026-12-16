@@ -38,6 +38,7 @@
     }
     excel.applyImport(data.values,data.bases,data.timelines);
     api.applyImport(data.texts);
+    window.vosLaunch?.imported(plan.rows);
     window.applyImportedFleet(data.fleet,ship.id);
   }
   function prepare(book,form,source){
@@ -117,6 +118,7 @@
         const check=excel.snapshot({id:ship.id,gang,equipment},row.key,row.text,total,true,staged);
         // An empty source time stays empty even if a phrase has a local default.
         for(const [code,auto] of Object.entries(check.automatic))if(auto&&!Object.hasOwn(manual,code))manual[code]='';
+        basis.importStart=excel.importStart(row.text,total,manual);
         row.issues.push(...check.issues);
         if(row.text)texts[row.key]=row.text;
         if(Object.keys(manual).length)values[row.key]=manual;

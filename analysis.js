@@ -9,13 +9,21 @@
   const read=key=>{try{return JSON.parse(localStorage.getItem(key))||{};}catch{return {};}};
   const fleet=()=>{const f=read('vos-auto-ships-v1');return (f.ships||[]).slice(0,f.count).filter(s=>s.name.trim());};
   const settingsKey='vos-analysis-v1';
-  const settings=read(settingsKey);
+  let settings=read(settingsKey);
+  window.addEventListener('storage',event=>{
+    if(event.key!==settingsKey)return;
+    settings=read(settingsKey);
+    window.dispatchEvent(new Event('vos-analysis-settings'));
+    window.dispatchEvent(new Event('vos-records-synced'));
+  });
   const prefs=id=>settings[id]||{};
   const shiftKey=({date,shift})=>date+'@'+shift;
   const save=(id,next)=>{
-    const data={...settings,[id]:next};
+    const latest=read(settingsKey);
+    if(JSON.stringify(latest[id])!==JSON.stringify(settings[id])){settings=latest;return false;}
+    const data={...latest,[id]:next};
     try{localStorage.setItem(settingsKey,JSON.stringify(data));}catch{return false;}
-    settings[id]=next;
+    settings=data;
     return true;
   };
   const keyOf=r=>JSON.stringify([r.id,r.gang,r.date,r.shift,r.hour]);
@@ -58,6 +66,16 @@
       if(r.id===ship.id&&stamp(r)>=end)later=true;
       if(stamp(r)<end)add(r);
     }
+    // An erased hour can still need clearing in Excel, even in an earlier shift.
+    for(const [key,parts] of Object.entries(read('vos-lancamentos-v1'))){
+      const r=decode(key);
+      if(!r||r.id!==ship.id||!Object.values(parts).some(p=>p?.done))continue;
+      if(stamp(r)<end)add(r);else later=true;
+    }
+    // Keep closed gangs in their recorded shifts, without creating future work.
+    for(const gang of new Set([...entries.values()].filter(r=>r.id===ship.id&&r.gang>ship.gangs&&stamp(r)>=start).map(r=>r.gang))){
+      for(let hour=0;hour<6;hour++)add({...schedule,gang,hour,id:ship.id});
+    }
     // Fill only shifts with evidence of work. Never infer an entire missing shift.
     if(final)for(const r of [...entries.values()]){
       if(r.id!==ship.id||stamp(r)>=start)continue;
@@ -94,8 +112,9 @@
     }
     return {all:rows.sort((a,b)=>a.time-b.time||a.gang-b.gang),later};
   }
-  function analyze(ship,schedule,final=false,preview){
-    const options=prefs(ship.id),ships=fleet(),{all,later}=collect(ships,ship,schedule,options,final,preview);
+  function analyze(ship,schedule,final=false,preview,through=Infinity){
+    const options=prefs(ship.id),ships=fleet(),batch=collect(ships,ship,schedule,options,final,preview);
+    const all=batch.all.filter(r=>r.time<=through),later=batch.later;
     const records=all.filter(r=>r.id===ship.id),current=records.filter(r=>r.current);
     const now=stamp(api.brasiliaSchedule()),issues=[],seen=new Set();
     const known=new Set([...api.codes(),...Object.keys(excel.descriptions)]);
@@ -257,14 +276,16 @@
     // Process positions by crane, not gang. A bay used during a shift may be
     // either endpoint of a recorded move. Phrase grouping is not a clock.
     const positions=new Map(Object.entries(options.positions||{}).map(([eq,bay])=>[eq,{bay}]));
+    const lastKnown=new Map(positions),uncertain=new Set();
+    overview.uncertain=uncertain;
     for(const [time,rows] of groupBy(all.filter(r=>r.data),r=>r.time)){
       const ours=rows.filter(r=>r.id===ship.id);
       for(const [eq,list] of groupBy(rows.filter(r=>r.equipment),r=>r.equipment)){
         const local=list.filter(r=>r.id===ship.id);
-        if(!local.length){positions.delete(eq);continue;}
+        if(!local.length){positions.delete(eq);lastKnown.delete(eq);uncertain.delete(eq);continue;}
         if(list.length>1){
           flag(local[0],'warn','crane-share',eq+' aparece em '+list.map(r=>(r.id===ship.id?'':r.owner+' · ')+r.gang+'° terno').join(' e ')+' na mesma hora. Confira a troca.','','equipment',list);
-          positions.delete(eq);continue;
+          positions.delete(eq);lastKnown.delete(eq);uncertain.add(eq);continue;
         }
         const r=local[0],last=positions.get(eq),links=last?.record?[last.record]:[];
         const used=new Set(r.places);
@@ -298,10 +319,17 @@
           const where=reachable.size?'bay '+[...reachable].join(' / ')+' → '+outside.join(' / '):'bays '+outside.join(' / ');
           const code=r.lines.find(l=>['HCT','HLT','GBM'].includes(l.code)&&bayList(l.body).some(b=>outside.includes(b)))?.code;
           flag(r,'warn','missing-move',eq+' · '+where+'. Possível translado sem CMO.',code||'CMO','',links);
-          at=used.size===1?[...used][0]:undefined;
+          at=undefined;
         }
         if(at&&(used.size||r.routes.length))positions.set(eq,{bay:at,record:r});
         else if(used.size||r.routes.length||r.total.moves||r.moves)positions.delete(eq);
+        if(used.size||r.total.moves||r.total.codes.HCT||r.total.codes.HLT){
+          if(positions.get(eq)?.record===r&&r.total.moves===r.routes.length){
+            lastKnown.set(eq,positions.get(eq));uncertain.delete(eq);
+          }else{
+            positions.delete(eq);lastKnown.delete(eq);uncertain.add(eq);
+          }
+        }
       }
       const work=ours.flatMap(r=>[...r.places].map(bay=>({bay,r})));
       for(const [bay,list] of groupBy(work,item=>item.bay)){
@@ -318,6 +346,7 @@
       }
     }
     for(const [eq,pos] of positions)overview.places[eq]=pos;
+    overview.lastKnown=lastKnown;
     for(const [,rows] of groupBy(records,r=>shiftKey(r)+'/'+r.gang)){
       const filled=rows.filter(r=>r.data);
       if(!filled.length&&!rows[0].work)continue;
@@ -370,5 +399,6 @@
     const finalId=signature([signatureOf(activeRecords),settingsSignature,issues.map(i=>[i.id,i.checked]),shiftKey(schedule),ship.gangs,options.windows,later]);
     return {current,overview,issues,pending,prior,finalId,options,records,later};
   }
-  window.vosAnalysis={analyze,stamp,label,dateLabel,shiftKey,keyOf,fleet,prefs,save,initialHatches:id=>prefs(id).initial||{}};
+  const throughHour=(ship,schedule)=>analyze(ship,schedule,false,null,stamp(schedule));
+  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,fleet,prefs,save,initialHatches:id=>prefs(id).initial||{}};
 })();

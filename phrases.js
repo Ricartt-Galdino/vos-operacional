@@ -232,7 +232,7 @@
   const ternoSelector=document.createElement('div');ternoSelector.id='terno-selector';ternoSelector.setAttribute('aria-label','Selecionar terno');schedule.prepend(ternoSelector);ternoSelector.setAttribute('role','group');
   const accentByGang={1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#7c3aed',5:'#0e7490'};
   function updateAccent(gang){const accent=accentByGang[Number(gang)]||accentByGang[1];document.documentElement.style.setProperty('--accent',accent);document.documentElement.style.setProperty('--accent-soft',Number(gang)===2?'#dcfce7':Number(gang)===3?'#fef3c7':'#dbeafe');document.documentElement.dataset.terno=String(gang||1);}
-  function renderTernoSelector(){ternoSelector.replaceChildren();if(!gangContext)return;let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}const ship=fleet?.ships?.find(s=>s.id===gangContext.id);const count=Math.max(1,Math.min(5,Number(ship?.gangs||gangContext.gang||1)));for(let n=1;n<=count;n++){const b=document.createElement('button');b.type='button';b.textContent=gangLabel(n);b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));b.addEventListener('click',()=>{if(n===Number(gangContext.gang))return;const equipment=ship?.equipment?.[n-1]||'';window.setGangPhraseContext({...gangContext,gang:n,equipment});});ternoSelector.append(b);}}
+  function renderTernoSelector(){ternoSelector.replaceChildren();if(!gangContext)return;let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}const ship=fleet?.ships?.find(s=>s.id===gangContext.id);const count=Math.max(1,Math.min(5,Math.max(ship?.gangs||1,gangContext.gang)));for(let n=1;n<=count;n++){if(n>ship?.gangs&&n!==gangContext.gang)continue;const b=document.createElement('button');b.type='button';b.textContent=gangLabel(n)+(n>ship?.gangs?' · Encerrado':'');b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));b.addEventListener('click',()=>{if(n===Number(gangContext.gang))return;const equipment=ship?.equipment?.[n-1]||'';window.setGangPhraseContext({...gangContext,gang:n,equipment});});ternoSelector.append(b);}}
   function renderGlobalShips(){const select=$('global-ship-select');if(!select)return;let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}select.replaceChildren();(fleet?.ships||[]).slice(0,fleet?.count||3).filter(s=>s?.name?.trim()).forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.name.trim();option.selected=gangContext?.id===s.id;select.append(option);});}
   function showCopyToast(message,color){let toast=$('copy-toast');if(!toast){toast=document.createElement('div');toast.id='copy-toast';document.body.append(toast);}toast.setAttribute('role','status');toast.style.background=color;toast.textContent=message;toast.classList.add('show');clearTimeout(showCopyToast.timer);showCopyToast.timer=setTimeout(()=>toast.classList.remove('show'),2500);}
   function updateBreadcrumb(){
@@ -249,7 +249,7 @@
     breadcrumb.querySelector('.breadcrumb-date').textContent=phraseDate.split('-').reverse().join('/')+' · Escala '+padHour(phraseShift)+'–'+padHour((phraseShift+6)%24);
   }
   window.setGangPhraseContext=info=>{
-    saveHourlyText();gangContext={...info};syncHourEquipment();
+    cancelClear();saveHourlyText();gangContext={...info};syncHourEquipment();
     updateAccent(info.gang);document.querySelector('.title h1').textContent='Preenchimento';renderGlobalShips();
 
 
@@ -261,8 +261,63 @@
   if(typeof window.openGangPhrases!=='function')window.openGangPhrases=info=>{window.setGangPhraseContext(info);document.querySelector('main > .title')?.removeAttribute('hidden');section.removeAttribute('hidden');window.showVosView?.('phrases');};
   function hourName(i){return padHour((phraseShift+i)%24)+'×'+padHour((phraseShift+i+1)%24);}
   function saveHourlyText(){
-    hourlyTexts[contextKey()]=$('phrase-result').value;
-    try{localStorage.setItem(hourStoreKey,JSON.stringify(hourlyTexts));$('hourly-save').textContent=gangContext?'Salvo neste navio e terno · por data e hora':'Salvo por data, escala e hora';}catch{$('hourly-save').textContent='Não foi possível salvar. Copie o texto antes de sair.';}
+    const id=contextKey(),input=$('phrase-result'),text=input.value;
+    try{
+      const latest=JSON.parse(localStorage.getItem(hourStoreKey)||'{}');
+      const stored=latest[id]||'',before=hourlyTexts[id]||'';
+      if(stored!==before&&text!==stored){
+        if(text!==before)showConflict(text);
+        input.value=lastText=stored;history.length=0;
+        hourlyTexts=latest;cancelClear();return;
+      }
+      if(text!==stored){
+        latest[id]=text;
+        localStorage.setItem(hourStoreKey,JSON.stringify(latest));
+      }
+      hourlyTexts=latest;
+      $('hourly-save').textContent=gangContext?'Salvo neste navio e terno · por data e hora':'Salvo por data, escala e hora';
+    }catch{$('hourly-save').textContent='Não foi possível salvar. Copie o texto antes de sair.';}
+  }
+  function showConflict(text){
+    const panel=document.createElement('div');
+    panel.className='vos-conflict';panel.setAttribute('role','alert');
+    const caption=document.createElement('strong');
+    caption.textContent=[gangContext?.name,gangContext&&gangLabel(gangContext.gang),phraseDate.split('-').reverse().join('/'),hourName(phraseHour)].filter(Boolean).join(' · ');
+    panel.append(caption,document.createTextNode('Outra aba alterou esta hora. Mantivemos o valor salvo.'));
+    if(text){
+      const draft=document.createElement('textarea');
+      draft.readOnly=true;draft.value=text;draft.rows=3;
+      draft.setAttribute('aria-label','Sua versão anterior');
+      panel.append(document.createTextNode('Sua versão anterior para recuperar ou copiar'),draft);
+    }
+    const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Entendi';
+    dismiss.onclick=()=>panel.remove();panel.append(dismiss);
+    section.querySelector('.phrase-bottom').before(panel);
+  }
+  function externalRefresh(event){
+    const input=$('phrase-result'),id=contextKey(),current=input.value;
+    if(event.key===hourStoreKey){
+      const latest=JSON.parse(localStorage.getItem(hourStoreKey)||'{}');
+      const changed=(latest[id]||'')!==(hourlyTexts[id]||'');
+      hourlyTexts=latest;
+      if(changed){
+        if(document.activeElement===input&&current!==latest[id])showConflict(current);
+        input.value=lastText=latest[id]||'';
+        history.length=0;
+      }
+    }else if(event.detail?.conflict)showConflict();
+    cancelClear();
+    if(gangContext){
+      syncHourEquipment();updateBreadcrumb();updateText();
+    }else refreshHourStates();
+    window.dispatchEvent(new Event('vos-records-synced'));
+  }
+  window.addEventListener('storage',event=>{if(event.key===hourStoreKey)externalRefresh(event);});
+  window.addEventListener('vos-external-row',externalRefresh);
+  function clearInSync(){
+    const latest=JSON.parse(localStorage.getItem(hourStoreKey)||'{}');
+    if((latest[contextKey()]||'')===(hourlyTexts[contextKey()]||''))return true;
+    externalRefresh({key:hourStoreKey});showConflict();return false;
   }
   function renderSchedule(){
     $('phrase-date').value=phraseDate;
@@ -276,7 +331,7 @@
   }
   function switchHour(date,shift,hour){
     try{localStorage.setItem(scheduleSelectionKey,JSON.stringify({date,shift,hour}));}catch{}
-    saveHourlyText();phraseDate=date;phraseShift=shift;phraseHour=hour;
+    cancelClear();saveHourlyText();phraseDate=date;phraseShift=shift;phraseHour=hour;
     syncHourEquipment();
     const stored=hourlyTexts[contextKey()];$('phrase-result').value=typeof stored==='string'?stored:'';
     if(!window.vosExcel.isImported(contextKey()))$('phrase-result').value=groupSameCodes($('phrase-result').value);
@@ -285,7 +340,7 @@
   }
   $('phrase-date').addEventListener('change',event=>{if(event.target.value)switchHour(event.target.value,phraseShift,phraseHour);else event.target.value=phraseDate;});
   $('global-ship-select')?.addEventListener('change',event=>{
-    if(!$('analysis-view').hidden)return;
+    if(!$('analysis-view').hidden||!$('overview-view').hidden)return;
     let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}
     const ship=fleet?.ships?.find(s=>s.id===event.target.value);
     if(ship)window.openGangPhrases({id:ship.id,name:ship.name,gang:1,equipment:ship.equipment?.[0]||''});
@@ -497,6 +552,7 @@
     phraseEditor.scrollIntoView?.({behavior:'smooth',block:'center'});
     window.vosExcel.focusField(code);
   }
+  window.vosExcel.prepareImports(summarizeOccurrences);
   window.vosRecords={
     summarizeOccurrences,parseHatchMovements,hatchBalances,brasiliaSchedule,switchHour,
     applyImport(texts){
@@ -693,6 +749,12 @@
   const hatchDialog=document.createElement('dialog');hatchDialog.id='hct-dialog';hatchDialog.setAttribute('aria-labelledby','hct-title');
   hatchDialog.innerHTML='<form id="hct-form"><div class="gang-heading"><div><p>HCT · MOVIMENTAÇÃO DE TAMPAS</p><h2 id="hct-title">O que foi realizado?</h2></div><button type="button" id="hct-close" aria-label="Fechar">✕</button></div><fieldset><legend>Abertura ou fechamento?</legend><div class="hct-options"><label><input type="radio" name="hct-operation" value="Abertura" required> Abertura</label><label><input type="radio" name="hct-operation" value="Fechamento" required> Fechamento</label></div></fieldset><fieldset><legend>Quantas tampas?</legend><div id="hct-quantities"></div><label class="wizard-field" for="hct-quantity">Quantidade (para mais de 5, digite aqui)<input id="hct-quantity" type="number" min="1" step="1" inputmode="numeric" required placeholder="Digite a quantidade"></label></fieldset><label class="wizard-field" for="hct-bay">Bay<input id="hct-bay" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="3" placeholder="Ex.: 62" required></label><div id="hct-preview" role="status">Escolha a operação, a quantidade e informe a bay.</div><div class="gang-actions"><button type="button" id="hct-cancel">Cancelar</button><button type="submit" class="primary">Adicionar frase</button></div></form>';
   document.body.append(hatchDialog);let hatchEntry=null,hatchOpener=null;
+  const hatchPair=document.createElement('div');hatchPair.className='hct-pair';
+  const quantityLabel=$('hct-quantity').parentElement;
+  quantityLabel.firstChild.textContent='Quantidade';
+  $('hct-quantity').placeholder='1 a 5 ou digite mais';
+  $('hct-quantities').parentElement.after(hatchPair);
+  hatchPair.append(quantityLabel,$('hct-bay').parentElement);
   function hatchPhrase(){
     const action=hatchDialog.querySelector('input[name="hct-operation"]:checked')?.value;
     const count=Number($('hct-quantity').value);
@@ -706,7 +768,12 @@
   for(let n=1;n<=5;n++){
     const button=document.createElement('button');button.type='button';button.textContent=String(n);button.dataset.quantity=String(n);button.setAttribute('aria-label',n+' '+(n===1?'tampa':'tampas'));button.setAttribute('aria-pressed','false');button.addEventListener('click',()=>{$('hct-quantity').value=String(n);updateHatchPreview();});$('hct-quantities').append(button);
   }
-  function openHatch(entry){hatchDialog.querySelector('.gang-heading p').textContent=gangContext?gangContext.name+' · '+gangLabel(gangContext.gang)+' · '+hourName(phraseHour):'HCT · MOVIMENTAÇÃO DE TAMPAS';hatchEntry=entry;hatchOpener=document.activeElement;$('hct-form').reset();updateHatchPreview();hatchDialog.showModal();}
+  function openHatch(entry){
+    hatchDialog.querySelector('.gang-heading p').textContent=gangContext?gangContext.name+' · '+gangLabel(gangContext.gang)+' · '+hourName(phraseHour):'HCT · MOVIMENTAÇÃO DE TAMPAS';
+    hatchEntry=entry;hatchOpener=document.activeElement;$('hct-form').reset();
+    window.vosLaunch?.suggest('HCT');
+    updateHatchPreview();hatchDialog.showModal();
+  }
   $('hct-form').addEventListener('input',updateHatchPreview);
   $('hct-form').addEventListener('submit',event=>{event.preventDefault();const text=hatchPhrase();if(!text){$('hct-preview').textContent='Escolha a operação, informe uma quantidade inteira maior que zero e a bay.';return;}appendPhrase(hatchEntry,text);hatchDialog.close();});
   $('hct-close').addEventListener('click',()=>hatchDialog.close());$('hct-cancel').addEventListener('click',()=>hatchDialog.close());hatchDialog.addEventListener('close',()=>hatchOpener?.focus());
@@ -779,7 +846,8 @@
     $('operation-code').textContent=gangContext?gangContext.name+' · '+gangLabel(gangContext.gang)+' · '+hourName(phraseHour):operationCode+' · REGISTRAR OCORRÊNCIA';
     $('operation-title').textContent=({CMO:'Translado do guindaste',HSC:'Passagem de serviço',WCH:'Remoção na praça',HLT:'Excesso de carga',GBM:'Gearbox (caixa de twistlocks)'})[operationCode];
     $('operation-fields').innerHTML=operationCode==='GBM'?gearboxFields():operationCode==='CMO'?bayField('cmo-from','De qual bay?')+bayField('cmo-to','Para qual bay?')+(/^STS/i.test(gangContext?.equipment||'')?yesNo('casaria','Teve passagem de casaria?'):''):operationCode==='HSC'?yesNo('unlash','Teve despeação de carga?')+'<div id="hsc-bay-wrap" hidden>'+bayField('hsc-bay','Em qual bay houve despeação?')+'</div>':operationCode==='WCH'?'<label class="wizard-field" for="wch-yard">Em qual praça foi a remoção?<input id="wch-yard" type="text" maxlength="60" required placeholder="Ex.: A, B2 ou 12"></label>'+countField('wch-removed','Quantos contêineres removeu?')+countField('wch-loaded','Para pegar quantos contêineres?'):'<label class="wizard-field" for="hlt-excess">O excesso foi de:<select id="hlt-excess" required><option value="">Selecione</option><option>Carga</option><option>Descarga</option></select></label>'+countField('hlt-quantity','Quantos contêineres?')+bayField('hlt-bay','Em qual bay?');
-    $('operation-form').reset();updateOperation();operationDialog.showModal();
+    $('operation-form').reset();window.vosLaunch?.suggest(operationCode);updateOperation();operationDialog.showModal();
+    if(operationCode==='CMO'&&$('cmo-from').value)$('cmo-to').focus();
   }
   $('operation-form').addEventListener('input',updateOperation);$('operation-form').addEventListener('change',updateOperation);
   $('operation-form').addEventListener('submit',event=>{event.preventDefault();const phrase=buildOperationPhrase(operationCode,operationValues());if(!phrase){$('operation-preview').textContent=operationCode==='HLT'?'Informe se é carga ou descarga, a quantidade e a bay.':'Confira os campos e as quantidades informadas.';return;}appendPhrase(operationEntry,phrase);operationDialog.close();});
@@ -876,13 +944,36 @@
     entries=next;selected=selected.filter(id=>entries.some(e=>e.id===id));renderButtons();close();$('phrase-status').textContent='Botões e frases salvos neste navegador.';
   });
   $('phrase-result').addEventListener('blur',organizeText);
-  $('phrase-result').addEventListener('input',()=>{remember();lastText=$('phrase-result').value;if(!lastText)selected=[];updateText();});
+  $('phrase-result').addEventListener('input',()=>{cancelClear();remember();lastText=$('phrase-result').value;if(!lastText)selected=[];updateText();});
   $('phrase-undo').addEventListener('click',()=>{const previous=history.pop();if(!previous)return;if(previous.times)window.vosExcel.restoreTimes(contextKey(),previous.times);selected=previous.selected;$('phrase-result').value=previous.text;lastText=previous.text;updateText();});
   const clearConfirm=document.createElement('div');clearConfirm.id='clear-confirm';clearConfirm.hidden=true;clearConfirm.innerHTML='<span>Apagar o texto e os tempos desta hora?</span><button type="button" id="clear-confirm-yes" class="primary">Sim, limpar</button><button type="button" id="clear-confirm-no">Cancelar</button>';section.querySelector('.phrase-bottom').append(clearConfirm);
-  $('phrase-clear').addEventListener('click',()=>{clearConfirm.hidden=false;$('clear-confirm-yes').focus();});
-  $('clear-confirm-no').addEventListener('click',()=>{clearConfirm.hidden=true;});
-  $('clear-confirm-yes').addEventListener('click',()=>{remember();history[history.length-1].times=window.vosExcel.clearTimes(contextKey());selected=[];$('phrase-result').value='';lastText='';clearConfirm.hidden=true;updateText();});
-  $('phrase-copy').addEventListener('click',async()=>{organizeText();const result=$('phrase-result'),text=result.value;if(!text)return;const message=`Copiado: ${gangContext.name} · ${gangLabel(gangContext.gang)} · ${hourName(phraseHour)}`,color=accentByGang[gangContext.gang];let copied=false;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}if(!copied){result.focus();result.select();try{copied=document.execCommand('copy');}catch{}}$('phrase-status').textContent=copied?'Texto copiado! Cole no Excel com Ctrl+V.':'Texto selecionado. Pressione Ctrl+C e cole no Excel com Ctrl+V.';if(copied)showCopyToast(message,color);});
+  function cancelClear(){clearConfirm.hidden=true;delete clearConfirm.dataset.key;}
+  window.addEventListener('vos-view',cancelClear);
+  window.addEventListener('vos-excel-edited',cancelClear);
+  $('phrase-clear').addEventListener('click',()=>{
+    clearConfirm.dataset.key=contextKey();
+    const who=gangContext?[gangContext.name,gangLabel(gangContext.gang)]:[];
+    clearConfirm.querySelector('span').textContent='Apagar texto e tempos de '+[...who,phraseDate.split('-').reverse().join('/'),hourName(phraseHour)].join(' · ')+'?';
+    clearConfirm.hidden=false;$('clear-confirm-yes').focus();
+  });
+  $('clear-confirm-no').addEventListener('click',cancelClear);
+  $('clear-confirm-yes').addEventListener('click',()=>{
+    if(clearConfirm.hidden||clearConfirm.dataset.key!==contextKey())return cancelClear();
+    if(!clearInSync())return;
+    cancelClear();remember();history[history.length-1].times=window.vosExcel.clearTimes(contextKey());
+    selected=[];$('phrase-result').value='';lastText='';updateText();
+  });
+  $('phrase-copy').addEventListener('click',async()=>{
+    organizeText();
+    const result=$('phrase-result'),text=result.value,key=contextKey();
+    if(!text)return;
+    const message=`Copiado: ${gangContext.name} · ${gangLabel(gangContext.gang)} · ${hourName(phraseHour)}`,color=accentByGang[gangContext.gang];
+    let copied=false;
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}
+    if(!copied&&key===contextKey()&&result.value===text){result.focus();result.select();try{copied=document.execCommand('copy');}catch{}}
+    if(copied){window.vosLaunch?.copied(key,'phrases',text);showCopyToast(message,color);}
+    if(key===contextKey())$('phrase-status').textContent=copied?'Texto copiado! Cole no Excel com Ctrl+V.':'Texto selecionado. Pressione Ctrl+C e cole no Excel com Ctrl+V.';
+  });
   section.querySelector('.phrase-bottom > div').prepend($('phrase-edit'));
   section.querySelector('.phrase-heading').remove();
   section.querySelector('.phrase-hint').remove();

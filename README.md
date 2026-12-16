@@ -14,4 +14,8 @@ O navegador lê o arquivo localmente, sem executar macros nem enviar a planilha.
 
 Em **Análise operacional**, confira os registros dos ternos, os saldos de tampas e gearboxes e as possíveis inconsistências por horário. Os saldos dependem das frases reconhecidas. Informe saldos anteriores ao primeiro registro em **Critérios**.
 
+Na **Visão geral**, acompanhe a produção por horário, inclusive de ternos encerrados, as posições estimadas e os lançamentos no Excel. Quando houver informações contraditórias, confira a bay manualmente.
+
+Depois de colar os movimentos, as paradas e as frases no Excel, confirme cada bloco. A **Conferência final** indica os lançamentos pendentes e permite voltar ao horário correspondente. Ao continuar uma hora importada, confira o acréscimo das novas ocorrências aos valores originais.
+
 Hospedagem pelo GitHub Pages na branch `main`, diretório raiz. O arquivo `index.html` referencia os estilos e scripts necessários.

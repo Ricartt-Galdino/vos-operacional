@@ -56,11 +56,12 @@
   function setMenu(open){document.body.classList.toggle('sidebar-open',open);$('nav-toggle').setAttribute('aria-expanded',String(open));$('main-sidebar').inert=!open;$('nav-backdrop').hidden=!(open&&mobile());}
   function show(view){
     if(view==='phrases'&&!window.getGangPhraseContext?.())view='ships';
-    if(view!=='analysis'&&analysisShip){analysisShip='';renderShipShortcuts();}
+    if(!['analysis','overview'].includes(view)&&analysisShip){analysisShip='';renderShipShortcuts();}
     for(const element of phraseElements)element.hidden=view!=='phrases';
     ships.hidden=view!=='ships';
     $('analysis-view').hidden=view!=='analysis';
-    for(const page of ['phrases','ships','analysis']){
+    $('overview-view').hidden=view!=='overview';
+    for(const page of ['phrases','ships','analysis','overview']){
       const item=$('nav-'+page);
       item.classList.toggle('active',page===view);
       if(page===view)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
@@ -69,6 +70,7 @@
     window.dispatchEvent(new CustomEvent('vos-view',{detail:view}));
   }
   $('nav-analysis').onclick=()=>{show('analysis');window.scrollTo({top:0});};
+  $('nav-overview').onclick=()=>{show('overview');window.scrollTo({top:0});};
   $('nav-toggle').addEventListener('click',()=>setMenu(!document.body.classList.contains('sidebar-open')));
   $('nav-backdrop').addEventListener('click',()=>setMenu(false));
   $('nav-phrases').addEventListener('click',()=>{

@@ -13,7 +13,8 @@
   function closeMenus(focus=false){
     for(const popup of host.querySelectorAll('.ship-menu-pop:not([hidden])')){popup.hidden=true;const trigger=popup.parentElement.querySelector('.ship-menu-trigger');trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus();}
   }
-  try{localStorage.setItem(key,JSON.stringify(state));}catch{}
+  let fleetVersion=JSON.stringify(state);
+  try{localStorage.setItem(key,fleetVersion);}catch{}
   host.innerHTML='<p>OPERAÇÃO PORTUÁRIA</p><h1>Navios</h1><div class="subtitle">Selecione um terno para registrar ocorrências.</div><div class="fleet-toolbar"><fieldset><legend>Navios em operação</legend><div id="ship-counts"></div></fieldset><span id="fleet-save" role="status"></span></div><datalist id="ship-suggestions"></datalist><div class="ship-source"><span>Berço JBS</span><a href="https://praticoszp21.com.br/movimentacao-de-navios/" target="_blank" rel="noopener">Ver movimentação atual ↗</a></div><div id="ship-cards"></div>';
   const $=id=>document.getElementById(id);
   const scope=document.createElement('p');scope.id='fleet-scope';scope.className='fleet-scope';host.querySelector('.fleet-toolbar').before(scope);
@@ -111,13 +112,47 @@
   $('ship-counts').replaceChildren(addShip);
   host.querySelector('#ship-cards').after($('ship-counts'));
   function updateAddButton(){addShip.disabled=state.count>=3;addShip.title=addShip.disabled?'Limite de 3 navios em operação':'Adicionar navio';}
-  function save(){window.dispatchEvent(new CustomEvent('vos-fleet-updated',{detail:state}));try{localStorage.setItem(key,JSON.stringify(state));$('fleet-save').textContent='Salvo neste navegador';}catch{$('fleet-save').textContent='Não foi possível salvar neste navegador.';}}
+  function syncFleet(raw){
+    if(!raw||raw===fleetVersion)return;
+    const latest=JSON.parse(raw);
+    if(!Array.isArray(latest.ships)||latest.ships.length!==3)return;
+    fleetVersion=raw;state=latest;
+    for(const ship of state.ships)if(ship.name.trim())confirmedNames.add(ship.id);
+    if(dialog.open)dialog.close();
+    renderCards();updateAddButton();
+    window.dispatchEvent(new CustomEvent('vos-fleet-updated',{detail:state}));
+    const ctx=window.getGangPhraseContext();
+    if(ctx){
+      const ship=state.ships.slice(0,state.count).find(s=>s.id===ctx.id);
+      if(!ship)window.dispatchEvent(new CustomEvent('vos-ship-removed',{detail:{id:ctx.id}}));
+      else if(!document.querySelector('.phrase-panel').hidden)window.setGangPhraseContext({...ctx,name:ship.name,equipment:ship.equipment?.[ctx.gang-1]||''});
+    }
+    $('fleet-save').textContent='Navios atualizados em outra aba. Confira os dados.';
+  }
+  window.addEventListener('storage',event=>{if(event.key===key)syncFleet(localStorage.getItem(key));});
+  function save(){
+    try{
+      const current=localStorage.getItem(key);
+      if(current&&current!==fleetVersion)return syncFleet(current);
+      const next=JSON.stringify(state);
+      localStorage.setItem(key,next);fleetVersion=next;
+      $('fleet-save').textContent='Salvo neste navegador';
+    }catch{$('fleet-save').textContent='Não foi possível salvar neste navegador.';}
+    window.dispatchEvent(new CustomEvent('vos-fleet-updated',{detail:state}));
+  }
   const dialog=document.createElement('dialog');dialog.id='gang-dialog';dialog.setAttribute('aria-labelledby','gang-title');
   dialog.innerHTML='<div class="gang-heading"><div><p>CONFIGURAR OPERAÇÃO</p><h2 id="gang-title"></h2></div><button id="gang-close" aria-label="Fechar seleção de ternos">✕</button></div><fieldset><legend>Quantos ternos vão trabalhar neste navio?</legend><div id="gang-counts"></div></fieldset><div id="gang-preview"></div><div class="gang-actions"><button id="gang-cancel">Cancelar</button><button id="gang-confirm" class="primary">Confirmar ternos</button></div>';
   document.body.append(dialog);let activeShip=0,draftCount=1,opener;
   function renderGangChoices(){
     $('gang-counts').replaceChildren();for(let n=1;n<=5;n++){const button=document.createElement('button');button.type='button';button.textContent=String(n);button.setAttribute('aria-label',n+' '+(n===1?'terno':'ternos'));button.setAttribute('aria-pressed',String(n===draftCount));button.addEventListener('click',()=>{draftCount=n;renderGangChoices();$('gang-counts').children[n-1].focus();});$('gang-counts').append(button);}
-    $('gang-preview').replaceChildren();for(let n=1;n<=draftCount;n++){const badge=document.createElement('span');badge.textContent=gangLabel(n);$('gang-preview').append(badge);}
+    const closing=draftCount<state.ships[activeShip].gangs;
+    $('gang-confirm').textContent=closing?'Encerrar e manter histórico':'Confirmar ternos';
+    $('gang-preview').replaceChildren();
+    if(closing){
+      const note=document.createElement('small');
+      note.textContent='Encerrar '+Array.from({length:state.ships[activeShip].gangs-draftCount},(_,i)=>gangLabel(draftCount+i+1)).join(', ')+'? A produção continua na Visão geral e na Análise.';
+      $('gang-preview').append(note);return;
+    }for(let n=1;n<=draftCount;n++){const badge=document.createElement('span');badge.textContent=gangLabel(n);$('gang-preview').append(badge);}
   }
   function openShip(index){const input=$('ship-name-'+index);if(!state.ships[index].name.trim()){input.setCustomValidity('Digite o nome do navio antes de escolher os ternos.');input.reportValidity();input.focus();return;}activeShip=index;draftCount=state.ships[index].gangs;opener=document.activeElement;$('gang-title').textContent=state.ships[index].name;renderGangChoices();dialog.showModal();}
   function close(){dialog.close();opener?.focus();}
@@ -271,7 +306,7 @@
   const suggestedShips=['CAPE ALTIUS','XIN WEI HAI','CMA CGM MISSISSIPPI','LOG-IN EVOLUTION','COSTA DIADEMA','JAZAN','LOG-IN RESILIENTE','MARIA H','MAERSK PANGANI','MSC JAGUAR IX','GSL NINGBO','TENO','MSC LICIA X','ACASTOS','LOG-IN EXPERIENCE','NC BREDA','LOG-IN JACARANDA'];
   const suggestionList=document.getElementById('ship-suggestions');suggestedShips.forEach(name=>{const option=document.createElement('option');option.value=name;suggestionList.append(option);});
   window.applyImportedFleet=(fleet,id)=>{
-    state=fleet;
+    state=fleet;fleetVersion=JSON.stringify(fleet);
     confirmedNames.add(id);expandedShips.clear();expandedShips.add(id);saveExpansion();
     renderCards();
     window.dispatchEvent(new CustomEvent('vos-fleet-updated',{detail:state}));

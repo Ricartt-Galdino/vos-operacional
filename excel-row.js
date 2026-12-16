@@ -33,6 +33,50 @@
   const bases=read(basisKey);
   const equipmentKey='vos-equipment-timeline-v1';
   const equipmentTimelines=read(equipmentKey);
+  // Merge only local changes into the most recent map. Never replay another
+  // hour (or another cell in the same row) from this tab's cached snapshot.
+  const maps=new Map([[rowKey,overrides],[basisKey,bases],[equipmentKey,equipmentTimelines]]);
+  const baseline=new Map();
+  const clone=data=>JSON.parse(JSON.stringify(data));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function accept(key,data){
+    const cache=maps.get(key);
+    if(cache!==data){
+      for(const id of Object.keys(cache))if(!Object.hasOwn(data,id))delete cache[id];
+      Object.assign(cache,data);
+    }
+    baseline.set(key,clone(data));
+  }
+  for(const [key,data] of maps)accept(key,data);
+  function mergeMap(key,value){
+    const old=baseline.get(key),latest=JSON.parse(localStorage.getItem(key)||'{}');
+    const external=!same(old,latest);
+    let conflict=false;
+    function merge(target,prior,next,field){
+      if(same(prior[field],next[field]))return;
+      if(!same(target[field],prior[field])&&!same(target[field],next[field])){
+        conflict=true;return;
+      }
+      if(Object.hasOwn(next,field))target[field]=next[field];else delete target[field];
+    }
+    for(const id of new Set([...Object.keys(old),...Object.keys(value)])){
+      if(same(value[id],old[id]))continue;
+      if(key!==rowKey){merge(latest,old,value,id);continue;}
+      const before=old[id]||{},after=value[id]||{},row=latest[id]||{};
+      for(const field of new Set([...Object.keys(before),...Object.keys(after)]))merge(row,before,after,field);
+      latest[id]=row;
+    }
+    localStorage.setItem(key,JSON.stringify(latest));
+    accept(key,latest);
+    if(external)queueMicrotask(()=>window.dispatchEvent(new CustomEvent('vos-external-row',{detail:{conflict}})));
+    return !conflict;
+  }
+  window.addEventListener('storage',event=>{
+    if(!maps.has(event.key)&&event.key!==ratesKey)return;
+    if(event.key===ratesKey)Object.assign(rates,defaults,read(ratesKey));
+    else accept(event.key,read(event.key));
+    window.dispatchEvent(new CustomEvent('vos-external-row',{detail:{conflict:false}}));
+  });
   const equipmentOptions=['','STS01','STS02','MHC03','MHC05','MHC06'];
   function equipmentPosition(key){
     let parts;try{parts=JSON.parse(key);}catch{return null;}
@@ -54,7 +98,7 @@
     const previous=equipmentTimelines[position.group];
     const timeline={initial:previous?.initial??bases[key]?.equipment??context.equipment??'',changes:[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment}].sort((a,b)=>a.time-b.time)};
     equipmentTimelines[position.group]=timeline;
-    if(!persist(equipmentKey,equipmentTimelines)){if(previous)equipmentTimelines[position.group]=previous;else delete equipmentTimelines[position.group];return false;}
+    if(!persist(equipmentKey,equipmentTimelines)){accept(equipmentKey,read(equipmentKey));return false;}
     const until=timeline.changes.find(change=>change.time>position.time)?.time??Infinity;
     // Preserve saved rates and manual values. Only the equipment changes from
     // this hour up to the next explicit change for this ship and gang.
@@ -66,7 +110,7 @@
   }
   let activeContext=null,activeText='',activeTotal=null;
   function persist(key,value){
-    try{localStorage.setItem(key,JSON.stringify(value));return true;}
+    try{if(maps.has(key))return mergeMap(key,value);localStorage.setItem(key,JSON.stringify(value));return true;}
     catch{window.dispatchEvent(new CustomEvent('vos-save-error',{detail:'Não foi possível salvar os valores neste navegador.'}));return false;}
   }
   function basis(context,key,hasData){
@@ -228,7 +272,7 @@
       window.dispatchEvent(new Event('vos-excel-edited'));
     };
     input.addEventListener('blur',()=>{
-      if(!timeFields.has(field)||!input.value.trim())return;
+      if(!timeFields.has(field)||!input.value.trim()||input.value===normalizeTime(input.value))return;
       input.value=normalizeTime(input.value);
       const row=overrides[currentKey] ||= {};
       if(input.value)row[field]=input.value;else delete row[field];
@@ -246,7 +290,7 @@
   function updateOrigins(){
     for(const [field,input] of Object.entries(inputs)){
       const manual=Object.hasOwn(overrides[currentKey]||{},field)&&!input.readOnly;
-      origins[field].textContent=field==='GUT'?'Protegido':manual?'Manual':input.dataset.auto?'Automático':'';
+      origins[field].textContent=field==='GUT'?'Protegido':manual?(isSource(currentKey,field)?(input.dataset.continued?'Excel + novos':'Do Excel'):'Manual'):input.dataset.auto?'Automático':'';
       resets[field].hidden=!manual;
     }
   }
@@ -289,6 +333,7 @@
       if(!ok){status.classList.add('copy-error');status.textContent='Pressione Ctrl+C e cole na célula '+group.start+'.';temp.setAttribute('aria-label',group.label+' — conteúdo para copiar');temp.onblur=()=>temp.remove();return;}
       temp.remove();
     }
+    window.vosLaunch?.copied(copiedKey,group.button.dataset.copyBlock,text);
     if(currentKey!==copiedKey)return;
     status.classList.remove('copy-error');status.textContent=group.success+'. Cole na célula '+group.start+' do horário desejado.';
     clearTimeout(group.timer);
@@ -300,27 +345,54 @@
       resetCopyButton(group);
     },2200);
   }
+  function units(text,total){
+    const heavy=[...text.matchAll(/^\s*HLT:\s*(?:Descarga excesso de|Carregamento de)\s+(\d+)/gim)].reduce((sum,m)=>sum+Number(m[1]),0);
+    return {...total.codes,GBM:total.gbm,HCM:total.opened+total.closed,HLL:heavy,
+      HCT:total.opened+total.closed,CMO:total.moves,casaria:total.casaria,WCH:total.removed,HLT:heavy};
+  }
+  function importStart(text,total,values){
+    return {units:units(text,total),values:{...values}};
+  }
+  function isSource(key,field){
+    const start=bases[key]?.importStart;
+    return start&&Object.hasOwn(start.values,field)&&start.values[field]===overrides[key]?.[field];
+  }
   function calculateValues(context,text,total,key,inspect=false,previewBasis){
     context={...context,equipment:equipmentFor(context,key)};
     const saved=previewBasis||(inspect?(bases[key]||{rates,equipment:context.equipment}):basis(context,key,Boolean(text.trim()||Object.keys(overrides[key]||{}).length)));
     const usedRates=saved.rates,usedContext={...context,equipment:saved.equipment};
-    const heavy=[...text.matchAll(/^\s*HLT:\s*(?:Descarga excesso de|Carregamento de)\s+(\d+)/gim)].reduce((sum,m)=>sum+Number(m[1]),0);
-    const values={GBM:total.gbm,HCM:total.opened+total.closed,HLL:heavy};
+    const current=units(text,total);
+    const values={GBM:current.GBM,HCM:current.HCM,HLL:current.HLL};
+    const initial=saved.importStart?.units;
+    // Never reprice the original spreadsheet. Price only the additional units.
+    const added=field=>Math.max(0,(current[field]||0)-(initial?.[field]||0));
+    const continued={};
+    if(initial)for(const field of ['GBM','HCM','HLL']){
+      if(isSource(key,field)&&added(field))continued[field]=Number(saved.importStart.values[field])+added(field);
+    }
     for(const field of timeFields){
       const rate=field==='HCT'||field==='CMO'?usedRates[field+'_'+kind(usedContext)]:usedRates[field];
-      const qty=({HCT:values.HCM,CMO:total.moves,WCH:total.removed,HLT:heavy})[field]??total.codes[field];
+      const qty=current[field];
       if(qty&&rate!=null){
         let minutes=qty*rate;
         if(field==='CMO'&&kind(usedContext)==='STS'){
           minutes=(total.moves-total.casaria)*rate+total.casaria*(usedRates.CMO_STS_CASARIA??rate);
         }
         values[field]=format(minutes);
+        if(initial&&isSource(key,field)&&added(field)){
+          let extra=added(field)*rate;
+          if(field==='CMO'&&kind(usedContext)==='STS'){
+            extra+=Math.min(added(field),added('casaria'))*((usedRates.CMO_STS_CASARIA??rate)-rate);
+          }
+          continued[field]=format((timeMinutes(saved.importStart.values[field])||0)+extra);
+        }
       }
     }
+    Object.defineProperty(values,'continued',{value:continued});
     return values;
   }
   function rowValue(field,key,automatic){
-    if(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field))return overrides[key][field];
+    if(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field))return automatic.continued[field]??overrides[key][field];
     if(field==='GBM'&&automatic.GBM>0)return automatic.GBM;
     return overrides[key]?.[field]||automatic[field]||'';
   }
@@ -344,7 +416,7 @@
       if(duration>0&&!total.codes[field])missingPhrases.push(field);
       if(duration===null&&!value&&total.codes[field])missingTimes.push(field);
     }
-    const divergences=['HCM','HLL'].filter(field=>overrides[key]?.[field]!==undefined&&Number(overrides[key][field])!==Number(automatic[field]||0)&&Number(automatic[field]||0)>0);
+    const divergences=['HCM','HLL'].filter(field=>overrides[key]?.[field]!==undefined&&Number(values[field])!==Number(automatic[field]||0)&&Number(automatic[field]||0)>0);
     const totalMinutes=Object.values(minutes).reduce((sum,value)=>sum+value,0);
     const equipment=preview?preview.basis.equipment:equipmentFor(context,key);
     const equipmentMismatch=Boolean(bases[key]?.equipment&&equipment&&bases[key].equipment!==equipment);
@@ -379,6 +451,7 @@
       input.dataset.auto=bases[key]?.imported&&overrides[key]?.[field]===''?'':String(values[field]||'');
       input.placeholder=input.dataset.auto||'—';
       if(field==='GBM')input.readOnly=values.GBM>0&&!(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field));
+      input.dataset.continued=Object.hasOwn(values.continued,field)?'1':'';
       input.value=rowValue(field,key,values);
       if(timeFields.has(field))input.value=normalizeTime(input.value);
       if(field==='GUT'){input.value='';input.dataset.auto='';input.placeholder='';}
@@ -397,12 +470,12 @@
       delete row[field];
     }
     overrides[key] = row;
-    localStorage.setItem(rowKey,JSON.stringify(overrides));
+    persist(rowKey,overrides);
     return previous;
   }
   function restoreTimes(key,previous) {
     Object.assign(overrides[key] ||= {},previous);
-    localStorage.setItem(rowKey,JSON.stringify(overrides));
+    persist(rowKey,overrides);
   }
   function focusField(code){
     const input=inputs[code];
@@ -427,9 +500,21 @@
     });
   }
   window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
+  window.vosExcel.importStart=importStart;
+  window.vosExcel.prepareImports=summarize=>{
+    let changed=false;
+    for(const [key,b] of Object.entries(bases)){
+      if(!b.imported||b.importStart)continue;
+      const text=texts[key]||'';
+      b.importStart=importStart(text,summarize(text),overrides[key]||{});
+      changed=true;
+    }
+    if(changed)persist(basisKey,bases);
+  };
   window.vosExcel.importBasis=equipment=>({equipment,rates:{...rates},imported:true});
   window.vosExcel.isImported=key=>Boolean(bases[key]?.imported);
+  window.vosExcel.copyFields=Object.fromEntries(groups.map(g=>[g.button.dataset.copyBlock,g.fields]));
   window.vosExcel.applyImport=(values,history,timelines)=>{
-    Object.assign(overrides,values);Object.assign(bases,history);Object.assign(equipmentTimelines,timelines);
+    accept(rowKey,values);accept(basisKey,history);accept(equipmentKey,timelines);
   };
 })();

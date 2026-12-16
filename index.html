@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VOS · Relatório operacional</title>
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=5958051b388e">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
@@ -16,6 +16,9 @@
       </button>
       <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
         <span class="nav-icon nav-icon-ship" aria-hidden="true"></span>Navios
+      </button>
+      <button class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
       </button>
       <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
@@ -35,16 +38,18 @@
   <button id="nav-backdrop" hidden aria-label="Fechar menu"></button>
   <main>
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
+    <section id="overview-view" aria-label="Visão geral" hidden></section>
     <section id="analysis-view" aria-label="Análise operacional" hidden></section>
     <footer><span>VOS · Relatório operacional</span></footer>
   </main>
-  <script src="excel-row.js"></script>
-  <script src="phrases.js"></script>
-  <script src="navigation.js"></script><script src="auto-vos.js"></script>
-  <script src="analysis.js"></script>
-  <script src="analysis-view.js"></script>
-  <script src="vos-workbook.js"></script>
-  <script src="import-operation.js"></script>
+  <script src="excel-row.js?v=a3ce45bad679"></script>
+  <script src="phrases.js?v=56feb13cbe0a"></script>
+  <script src="navigation.js?v=8278cf0239a6"></script><script src="auto-vos.js?v=4c8f696554db"></script>
+  <script src="analysis.js?v=b2c8162b0200"></script>
+  <script src="analysis-view.js?v=417edfa526a1"></script>
+  <script src="overview.js?v=455e6501ae3e"></script>
+  <script src="vos-workbook.js?v=bb597c99c3a9"></script>
+  <script src="import-operation.js?v=6627f5c1a00d"></script>
 </body>
 </html>
 
