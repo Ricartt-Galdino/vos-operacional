@@ -9,6 +9,7 @@
   try{localStorage.setItem(key,JSON.stringify(state));}catch{}
   host.innerHTML='<p>OPERAÇÃO PORTUÁRIA</p><h1>Navios</h1><div class="subtitle">Selecione um terno para registrar ocorrências.</div><div class="fleet-toolbar"><fieldset><legend>Navios em operação</legend><div id="ship-counts"></div></fieldset><span id="fleet-save" role="status"></span></div><datalist id="ship-suggestions"></datalist><div class="ship-source"><span>Berço JBS</span><a href="https://praticoszp21.com.br/movimentacao-de-navios/" target="_blank" rel="noopener">Ver movimentação atual ↗</a></div><div id="ship-cards"></div>';
   const $=id=>document.getElementById(id);
+  const scope=document.createElement('p');scope.id='fleet-scope';scope.className='fleet-scope';host.querySelector('.fleet-toolbar').before(scope);
   // Praticagem ZP21, consulta em 15/12/2026. Dados podem ser corrigidos no cartão.
   const vesselData={
     'CAPE ALTIUS':{berth:'04',side:'BB',loa:'185,96'},
@@ -115,6 +116,7 @@
   $('gang-confirm').addEventListener('click',()=>{state.ships[activeShip].gangs=draftCount;save();dialog.close();renderCards();$('ship-open-'+activeShip).focus();});
   function refreshGangCards(){
     const context=window.getGangPhraseContext?.();
+    const schedule=window.getVosSchedule?.();if(schedule)scope.textContent='Escala em exibição: '+schedule.date.split('-').reverse().join('/')+' · '+String(schedule.shift).padStart(2,'0')+'–'+String((schedule.shift+6)%24).padStart(2,'0');
     for(const card of host.querySelectorAll('.ship-card')){
       for(const row of card.querySelectorAll('.gang-row')){
         const gang=Number(row.dataset.number);
@@ -130,15 +132,17 @@
           const caption=document.createElement('small');caption.className='terno-progress-caption';row.append(caption);
         }
         heading.textContent=gangLabel(gang)+(active?' · Atual':'');
-        const hours=window.getGangHourProgress?.(card.dataset.ship,gang)||[];
+        const hours=window.getGangHourStates?.(card.dataset.ship,gang)||[];
         const progress=row.querySelector('.terno-progress');progress.replaceChildren();
-        hours.forEach(filled=>{const segment=document.createElement('i');segment.classList.toggle('filled',filled);progress.append(segment);});
-        row.querySelector('.terno-progress-caption').textContent=hours.filter(Boolean).length+' de 6 horas com texto na escala selecionada';
+        hours.forEach(hour=>{const segment=document.createElement('button');segment.type='button';segment.dataset.state=hour.state;segment.textContent=hour.label;segment.classList.toggle('filled',hour.hasData);segment.title=hour.label+' · '+hour.statusLabel;segment.setAttribute('aria-label',gangLabel(gang)+' · '+segment.title);segment.onclick=()=>{let fleet;try{fleet=JSON.parse(localStorage.getItem(key));}catch{}const ship=fleet?.ships?.find(ship=>ship.id===card.dataset.ship);if(ship?.name.trim())window.openGangAtHour({id:ship.id,name:ship.name,gang,equipment:ship.equipment?.[gang-1]||''},hour.index);};progress.append(segment);});
+        const pending=hours.filter(hour=>hour.state==='review').length;
+        row.querySelector('.terno-progress-caption').textContent=hours.filter(hour=>hour.hasData).length+' de 6 horas com registros'+(pending?' · '+pending+' para revisar':'');
       }
     }
   }
   $('nav-ships').addEventListener('click',refreshGangCards);
   window.addEventListener('vos-context',refreshGangCards);
+  window.addEventListener('vos-progress-updated',refreshGangCards);
   function renderCards(){
     $('ship-cards').replaceChildren();
     queueMicrotask(refreshGangCards);

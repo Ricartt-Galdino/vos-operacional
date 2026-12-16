@@ -2,8 +2,10 @@
   const gangLabel=gang=>window.vosGangLabel?.(gang)||`${Number(gang)||gang}° TERNO`;
   const $=id=>document.getElementById(id);
   const main=document.querySelector('main');
+  const environment=document.querySelector('body>header>small');
+  if(environment&&location.protocol==='https:')environment.textContent='● Online · dados neste navegador';
   const ships=document.createElement('section');ships.id='ships-view';ships.hidden=true;main.querySelector('footer').before(ships);
-  const phraseElements=[$('global-context-controls'),$('accent-strip'),main.querySelector('.title'),main.querySelector('.phrase-panel'),$('phrase-side-tab')];
+  const phraseElements=[$('accent-strip'),main.querySelector('.title'),main.querySelector('.phrase-panel'),$('phrase-side-tab')];
   const sideContext=document.createElement('div');sideContext.id='sidebar-context';document.querySelector('#main-sidebar nav').after(sideContext);
   const lastGangByShip=new Map();let activeContext=null;
   function renderShipShortcuts(fleet){
