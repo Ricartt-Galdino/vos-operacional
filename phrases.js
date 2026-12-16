@@ -300,6 +300,16 @@
       return colon>=0&&line.slice(colon+1).trim()?[line.slice(0,colon).trim().toLocaleUpperCase('pt-BR')]:[];
     }));
   }
+  function parseHatchMovements(line){
+    if(!/^\s*HCT\s*:/i.test(line))return [];
+    const events=[];
+    for(const match of line.matchAll(/\b(abertura|fechamento|abriu|fechou)\s+(?:de\s+)?(\d+)\s+tampas?\b(?:\s+(?:da\s+|na\s+)?bay\s+(\d{1,3}(?:\s*[,/\-]\s*\d{1,3})*)(?!\d))?/gi)){
+      const quantity=Number(match[2]);if(!Number.isSafeInteger(quantity)||quantity<=0)continue;
+      const bay=/^\d{1,3}$/.test(match[3]||'')?String(Number(match[3])):null;
+      events.push({action:/^(abertura|abriu)$/i.test(match[1])?'opened':'closed',quantity,bay});
+    }
+    return events;
+  }
   function summarizeOccurrences(text){
     const totals={opened:0,closed:0,moves:0,casaria:0,removed:0,picked:0,gbm:0,unknown:0,openBays:[],closedBays:[],codes:{}};
     for(const line of text.split('\n')){
@@ -307,9 +317,9 @@
       const code=match[1].toUpperCase(),body=match[2].trim();if(!body)continue;
       totals.codes[code]=(totals.codes[code]||0)+1;
       if(code==='HCT'){
-        let recognized=false;
-        for(const item of body.matchAll(/(abertura|fechamento)\s+de\s+(\d+)\s+tampas?\s+bay\s+([a-z0-9, /-]+)/gi)){const opening=item[1].toLowerCase()==='abertura';totals[opening?'opened':'closed']+=Number(item[2]);(opening?totals.openBays:totals.closedBays).push(item[3].replace(/[.].*$/,'').trim());recognized=true;}
-        if(!recognized)totals.unknown++;
+        const events=parseHatchMovements(line);
+        for(const event of events){totals[event.action]+=event.quantity;if(event.bay)(event.action==='opened'?totals.openBays:totals.closedBays).push(event.bay);}
+        if(!events.length||events.some(event=>!event.bay))totals.unknown++;
       }
       if(code==='CMO'){totals.moves++;if(/(?:com\s+)?passagem de casaria/i.test(body)&&!/(sem|não houve)\s+passagem de casaria/i.test(body))totals.casaria++;}
       if(code==='GBM'){
@@ -327,29 +337,32 @@
     return totals;
   }
   function hatchBalances(records){
-    const bays=new Map(),hours=new Map();let unknown=0;
+    const bays=new Map(),hours=new Map(),events=[];let unknown=0;
     for(const record of records){
       for(const line of record.text.split('\n')){
         if(!/^\s*HCT\s*:/i.test(line))continue;
-        let recognized=false;
-        for(const match of line.matchAll(/(abertura|fechamento)\s+de\s+(\d+)\s+tampas?\s+bay\s+(\d{1,3})\s*(?=[.;]|$)/gi)){
-          const quantity=Number(match[2]);if(!Number.isSafeInteger(quantity)||quantity<=0)continue;
-          recognized=true;const bay=String(Number(match[3]));
+        const parsed=parseHatchMovements(line);
+        if(!parsed.length||parsed.some(event=>!event.bay))unknown++;
+        for(const movement of parsed){
+          const {quantity,bay,action}=movement;
+          events.push({...movement,time:record.time,gang:record.gang,label:record.label,date:record.date,sequence:events.length});
+          if(!bay)continue;
           const hour=hours.get(record.time)||new Map();hours.set(record.time,hour);
-          const event=hour.get(bay)||{opened:0,closed:0,gangs:new Set()};
-          event[match[1].toLowerCase()==='abertura'?'opened':'closed']+=quantity;event.gangs.add(record.gang);hour.set(bay,event);
+          const event=hour.get(bay)||{opened:0,closed:0,gangs:new Set(),movements:[]};
+          event[action]+=quantity;event.gangs.add(record.gang);event.movements.push(movement);hour.set(bay,event);
         }
-        if(!recognized)unknown++;
       }
     }
     for(const [,hour] of [...hours].sort((a,b)=>a[0]-b[0]))for(const [bay,event] of hour){
-      const state=bays.get(bay)||{bay,open:0,opened:0,closed:0,unmatched:0,ambiguous:false};
-      state.unmatched+=Math.max(0,event.closed-state.open-event.opened);
-      state.open=Math.max(0,state.open+event.opened-event.closed);state.opened+=event.opened;state.closed+=event.closed;
+      const state=bays.get(bay)||{bay,open:0,balance:0,opened:0,closed:0,unmatched:0,ambiguous:false};
+      if(event.gangs.size===1){
+        for(const movement of event.movements){state.balance+=(movement.action==='opened'?1:-1)*movement.quantity;state.unmatched=Math.max(state.unmatched,Math.max(0,-state.balance));}
+      }else{state.balance+=event.opened-event.closed;state.unmatched=Math.max(state.unmatched,Math.max(0,-state.balance));}
+      state.open=Math.max(0,state.balance);state.opened+=event.opened;state.closed+=event.closed;
       if(event.opened&&event.closed&&event.gangs.size>1)state.ambiguous=true;
       bays.set(bay,state);
     }
-    return {bays:[...bays.values()].sort((a,b)=>(b.open>0)-(a.open>0)||Number(a.bay)-Number(b.bay)),unknown};
+    return {bays:[...bays.values()].sort((a,b)=>(b.open>0)-(a.open>0)||Number(a.bay)-Number(b.bay)),unknown,events:events.sort((a,b)=>a.time-b.time||a.sequence-b.sequence)};
   }
   const summaryPanel=document.createElement('section');summaryPanel.className='occurrence-summary';summaryPanel.setAttribute('aria-label','Resumo de ocorrências');
   summaryPanel.innerHTML='<div class="summary-top"><div><h3>Resumo de ocorrências</h3><div id="summary-context"></div></div><div class="summary-scope" role="group" aria-label="Período do resumo"><button id="summary-hour" type="button" aria-pressed="true">Esta hora</button><button id="summary-shift" type="button" aria-pressed="false">Escala inteira</button></div></div><div id="occurrence-totals"></div><div id="occurrence-codes"></div><div id="summary-copy-status" role="status" aria-live="polite"></div><textarea id="summary-copy-manual" aria-label="Valores HCM e HCT para copiar" hidden readonly></textarea>';
@@ -372,7 +385,8 @@
     if(className)node.className=className;
     return node;
   }
-  function showHatchStatus(output){
+  let hatchHistoryOpen=false;
+  function showHatchStatus(output,period={opened:0,closed:0}){
     const throughHour=summaryScope==='shift'?5:phraseHour;
     const time=(date,shift,hour)=>Date.parse(date+'T00:00:00Z')+(shift+hour)*3600000;
     const cutoff=time(phraseDate,phraseShift,throughHour);
@@ -385,25 +399,59 @@
       const [id,gang,date,shift,hour]=parts;
       if(id!==gangContext.id||!Number.isInteger(gang)||gang<1||gang>5||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||![1,7,13,19].includes(shift)||!Number.isInteger(hour)||hour<0||hour>5)continue;
       const stamp=time(date,shift,hour);
-      if(stamp<=cutoff)records.push({time:stamp,text,gang});
+      if(stamp<=cutoff)records.push({time:stamp,text,gang,date:new Date(stamp).toISOString().slice(0,10),label:padHour((shift+hour)%24)+'×'+padHour((shift+hour+1)%24)});
     }
-    const {bays,unknown}=hatchBalances(records);
-    if(!bays.length&&!unknown)return;
+    const {bays,unknown,events}=hatchBalances(records);
+    if(!bays.length&&!unknown&&!period.opened&&!period.closed)return null;
+    const movement=summaryNode('dd',period.opened+' '+(period.opened===1?'abertura':'aberturas')+' · '+period.closed+' '+(period.closed===1?'fechamento':'fechamentos'),'hatch-movements');
+    const moves=period.opened+period.closed;
+    movement.append(summaryNode('small',moves+' '+(moves===1?'movimento':'movimentos')+' · '+gangLabel(gangContext.gang)+' · '+(summaryScope==='shift'?'escala inteira':hourName(phraseHour))));
+    output.append(summaryNode('dt','Movimentos de tampas'),movement);
     const block=summaryNode('dd',null,'hatch-status');
     const total=bays.reduce((sum,bay)=>sum+bay.open,0);
-    block.append(summaryNode('strong',String(total),'hatch-status-total'),summaryNode('small','Todos os ternos · até '+hourName(throughHour),'hatch-status-context'));
-    const grid=summaryNode('div',null,'hatch-bay-grid');
+    const incomplete=Boolean(unknown||bays.some(bay=>bay.unmatched||bay.ambiguous));
+    const answer=summaryNode('strong',total?String(total):incomplete?'Conferir':'Nenhuma','hatch-status-total');
+    const dot=summaryNode('i',null,'hatch-dot '+(incomplete?'is-incomplete':total?'is-open':'is-closed'));dot.setAttribute('aria-hidden','true');answer.prepend(dot);block.append(answer);
+    const lastTime=events.at(-1)?.time;
+    const latest=events.filter(event=>event.time===lastTime);
+    const last=latest.at(-1);
+    const sameAction=last&&latest.every(event=>event.action===last.action&&event.bay===last.bay);
+    const singleGang=last&&latest.every(event=>event.gang===last.gang);
+    let note='';
+    if(total)note=bays.filter(bay=>bay.open).map(bay=>bay.open+' '+(bay.open===1?'tampa':'tampas')+' bay '+bay.bay).join(' · ');
+    else if(last&&singleGang&&last.bay){const qty=last.quantity;note='Última ação: '+(last.action==='opened'?'abriu ':'fechou ')+qty+' '+(qty===1?'tampa':'tampas')+' bay '+last.bay+' ('+last.label+')';}
+    else if(last&&sameAction&&last.bay){const qty=latest.reduce((sum,event)=>sum+event.quantity,0);note='Últimos registros: '+(last.action==='opened'?'abertura de ':'fechamento de ')+qty+' tampas bay '+last.bay+' ('+last.label+')';}
+    else if(last)note='Mais de uma ação no último horário ('+last.label+'). Veja o histórico.';
+    if(note)block.append(summaryNode('small',note,total?'hatch-open-list':'hatch-last-action'));
+    if(incomplete)block.append(summaryNode('small','Saldo a conferir: há movimentos sem abertura anterior, sequência indefinida ou bay não identificada.','hatch-bay-warning'));
+    block.append(summaryNode('small','Saldo do navio · todos os ternos · até '+hourName(throughHour),'hatch-status-context'));
+    output.append(summaryNode('dt','Tampas em aberto'),block);
+    const extra=summaryNode('div',null,'hatch-breakdown');
+    const table=document.createElement('table');table.className='hatch-table';table.setAttribute('aria-label','Aberturas, fechamentos e saldo por bay do navio');
+    const head=table.createTHead().insertRow();for(const title of ['Bay','Abriu','Fechou','Em aberto']){const cell=document.createElement('th');cell.scope='col';cell.textContent=title;head.append(cell);}
+    const tbody=table.createTBody();
     for(const bay of bays){
-      const card=summaryNode('div',null,'hatch-bay'+(bay.unmatched||bay.ambiguous?' is-incomplete':bay.open?' is-open':' is-closed'));
+      const card=tbody.insertRow();card.className='hatch-bay'+(bay.unmatched||bay.ambiguous?' is-incomplete':bay.open?' is-open':' is-closed');
       card.dataset.bay=bay.bay;
-      card.append(summaryNode('span','Bay '+bay.bay+' · '),summaryNode('span',bay.open+' '+(bay.open===1?'tampa aberta':'tampas abertas'),'hatch-bay-balance'));
-      if(bay.unmatched)card.append(summaryNode('small',bay.unmatched+' '+(bay.unmatched===1?'fechamento sem abertura anterior registrada':'fechamentos sem abertura anterior registrada'),'hatch-bay-warning'));
-      if(bay.ambiguous)card.append(summaryNode('small','Abertura e fechamento em ternos diferentes na mesma hora: confira a sequência.','hatch-bay-warning'));
-      grid.append(card);
+      for(const value of ['Bay '+bay.bay,String(bay.opened),String(bay.closed)])card.insertCell().textContent=value;
+      const balance=card.insertCell();balance.className='hatch-bay-balance';balance.textContent=bay.open?String(bay.open):'—';balance.setAttribute('aria-label',bay.open+' '+(bay.open===1?'tampa aberta':'tampas abertas'));
+      if(bay.unmatched||bay.ambiguous){balance.append(summaryNode('small','conferir','hatch-bay-warning'));balance.title=bay.unmatched?bay.unmatched+' fechamentos sem abertura anterior registrada':'Abertura e fechamento em ternos diferentes na mesma hora: confira a sequência.';}
     }
-    if(bays.length)block.append(grid);
-    if(unknown)block.append(summaryNode('small','Há registros HCT sem quantidade ou bay reconhecida.','hatch-bay-warning'));
-    output.append(summaryNode('dt','Tampas em aberto por bay'),block);
+    if(bays.length)extra.append(table);
+    if(unknown)extra.append(summaryNode('small','Registros sem quantidade ou bay reconhecida não entram no saldo por bay.','hatch-bay-warning'));
+    if(events.length){
+      const history=summaryNode('details',null,'hatch-history');history.open=hatchHistoryOpen;
+      history.append(summaryNode('summary','Histórico ('+events.length+' '+(events.length===1?'registro':'registros')+')'));
+      const log=summaryNode('ul');
+      for(const event of [...events].reverse()){
+        const item=summaryNode('li');
+        item.append(summaryNode('span',event.label,'hatch-log-hour'),summaryNode('span',(event.action==='opened'?'Abriu ':'Fechou ')+event.quantity+' '+(event.quantity===1?'tampa':'tampas')+' · '+(event.bay?'bay '+event.bay:'bay não identificada')));
+        item.append(summaryNode('small',event.date.split('-').reverse().join('/')+' · '+gangLabel(event.gang)));
+        log.append(item);
+      }
+      history.append(log);history.addEventListener('toggle',()=>{if(history.isConnected)hatchHistoryOpen=history.open;});extra.append(history);
+    }
+    return extra;
   }
   const movementTotal=values=>(values.LOAD||0)+(values.DISCH||0);
   function openSummaryHour(index) {
@@ -498,8 +546,8 @@
     if(summaryScope==='shift')showHourBreakdown(hours,body);
     if(!recorded.length){
       body.append(summaryNode('p',summaryScope==='hour'?'Sem registros nesta hora.':'Sem registros nesta escala.','summary-empty'));
-      const history=summaryNode('section',null,'summary-detail');const list=summaryNode('dl',null,'summary-operation-list');showHatchStatus(list);
-      if(list.children.length){history.append(summaryNode('h4','Operações descritas nas frases'),list);body.append(history);}
+      const history=summaryNode('section',null,'summary-detail');const list=summaryNode('dl',null,'summary-operation-list');const hatch=showHatchStatus(list);
+      if(list.children.length){history.append(summaryNode('h4','Operações descritas nas frases'),list);if(hatch)history.append(hatch);body.append(history);}
       return;
     }
     const values={};
@@ -546,9 +594,8 @@
     }
     const operations=summaryNode('section',null,'summary-detail');
     const list=summaryNode('dl',null,'summary-operation-list');
-    const hatchDetail=[totals.opened+' aberturas',totals.closed+' fechamentos'];
+    const hatchDetail=showHatchStatus(list,totals);
     for(const [name,value,detail] of [
-      ['Movimentos de tampas',totals.opened+totals.closed,hatchDetail.join(' · ')],
       ['Translados',totals.moves,totals.casaria?totals.casaria+' com passagem de casaria':''],
       ['Contêineres removidos na praça',totals.removed,'']
     ]){
@@ -558,17 +605,10 @@
       if(detail)data.append(summaryNode('small',detail));
       list.append(term,data);
     }
-    showHatchStatus(list);
     if(list.children.length){
       operations.append(summaryNode('h4','Operações descritas nas frases'),list);
+      if(hatchDetail)operations.append(hatchDetail);
       details.append(operations);
-    }
-    if(values.HCM!==undefined&&minutes.HCT!==undefined){
-      const button=summaryNode('button','⧉ Copiar HCM e HCT','summary-hatch-copy');
-      button.type='button';
-      button.onclick=()=>copyHatches(values.HCM,minutes.HCT);
-      operations.append(button);
-      if(!operations.parentNode)details.append(operations);
     }
     if(details.children.length)body.append(details);
   }

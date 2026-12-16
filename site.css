@@ -456,12 +456,25 @@ main>.title>div:first-child,body:has(.phrase-panel:not([hidden])) header>span{di
 .summary-hatch-copy{justify-self:start;padding:6px 9px;font-size:12px}
 .hatch-status-total{font-size:12px;color:#28455d;font-weight:700}
 .summary-operation-list .hatch-status-context{margin:3px 0 6px;color:#63798b;font-size:11px;letter-spacing:0;font-weight:400;text-transform:none}
-.hatch-bay-grid{display:grid;gap:4px}
-.hatch-bay{font-size:12px;line-height:1.5;font-weight:400;color:#49657b}
-.hatch-bay-balance{color:#28455d}
-.hatch-bay.is-closed{color:#708292}
-.hatch-bay.is-closed .hatch-bay-balance{color:inherit}
-.summary-operation-list .hatch-bay-warning{color:#8a5c0b;font-size:11px;line-height:1.5}
+.hatch-dot{display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;vertical-align:middle;background:#718497}
+.hatch-dot.is-open{background:#d97706}.hatch-dot.is-closed{background:#38865c}.hatch-dot.is-incomplete{background:#b45345}
+.summary-operation-list .hatch-open-list{color:#9a620d}
+.hatch-breakdown{min-width:0}
+.hatch-table{width:100%;min-width:0;table-layout:auto;border-collapse:collapse;margin:4px 0;font-size:12px;line-height:1.5}
+.hatch-table th,.hatch-table th:nth-child(n),.hatch-table td{width:auto;height:auto;padding:6px 3px;border:0;border-bottom:1px solid #e2e8ee;background:transparent;text-align:right;color:#49657b}
+.hatch-table th,.hatch-table th:nth-child(n){font-size:11px;font-weight:500}
+.hatch-table th:first-child,.hatch-table td:first-child{text-align:left}
+.hatch-table tr:last-child td{border-bottom:0}
+.hatch-table tbody tr:hover td{background:#f8fafc}
+.hatch-table .is-open .hatch-bay-balance{font-weight:700;color:#9a620d}
+.hatch-table .hatch-bay-balance{font-variant-numeric:tabular-nums}
+.hatch-bay-warning,.summary-operation-list .hatch-bay-warning{display:block;font-size:11px;font-weight:400;line-height:1.5;color:#ad3c35}
+.hatch-history{margin-top:8px;font-size:12px;color:#526b80}
+.hatch-history summary{cursor:pointer;padding:3px 0}
+.hatch-history ul{list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow:auto}
+.hatch-history li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:3px 8px;padding:5px 0;line-height:1.5}
+.hatch-history li small{grid-column:2;font-size:11px;color:#708292}
+.hatch-log-hour{font-variant-numeric:tabular-nums}
 @media(max-width:900px){.summary-hour-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:540px){#occurrence-totals{grid-template-columns:1fr}.summary-time-list li{gap:6px}}
 
