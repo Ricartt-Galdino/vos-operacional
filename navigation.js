@@ -61,7 +61,9 @@
     ships.hidden=view!=='ships';
     $('analysis-view').hidden=view!=='analysis';
     $('overview-view').hidden=view!=='overview';
-    for(const page of ['phrases','ships','analysis','overview']){
+    $('learning-view').hidden=view!=='learning';
+    $('global-context-controls').hidden=view==='learning';
+    for(const page of ['phrases','ships','analysis','overview','learning']){
       const item=$('nav-'+page);
       item.classList.toggle('active',page===view);
       if(page===view)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
@@ -70,6 +72,7 @@
     window.dispatchEvent(new CustomEvent('vos-view',{detail:view}));
   }
   $('nav-analysis').onclick=()=>{show('analysis');window.scrollTo({top:0});};
+  $('nav-learning').onclick=()=>{show('learning');window.scrollTo({top:0});};
   $('nav-overview').onclick=()=>{show('overview');window.scrollTo({top:0});};
   $('nav-toggle').addEventListener('click',()=>setMenu(!document.body.classList.contains('sidebar-open')));
   $('nav-backdrop').addEventListener('click',()=>setMenu(false));

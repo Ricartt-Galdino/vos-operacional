@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VOS · Relatório operacional</title>
-  <link rel="stylesheet" href="site.css?v=5958051b388e">
+  <link rel="stylesheet" href="site.css?v=104b59fce6dc">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
@@ -24,6 +24,9 @@
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
         <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
       </button>
+      <button class="nav-item" id="nav-learning" type="button" aria-controls="learning-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4q4-2 8 1 4-3 8-1v12q-4-2-8 1-4-3-8-1zM10 5v12"/></svg>Aprendizado
+      </button>
       <div class="sidebar-nav-settings">
         <button class="nav-item" id="nav-rates" type="button" aria-haspopup="dialog" aria-controls="rates-dialog">
           <span class="nav-icon nav-icon-sliders" aria-hidden="true"></span>Configurar tempos
@@ -40,16 +43,61 @@
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
     <section id="overview-view" aria-label="Visão geral" hidden></section>
     <section id="analysis-view" aria-label="Análise operacional" hidden></section>
+    <section id="learning-view" aria-labelledby="lr-title" hidden>
+      <div class="lr-top">
+        <div><small class="lr-kicker">HISTÓRICO VOS</small><h1 id="lr-title">Aprendizado</h1>
+        <p>Compare tempos e consulte exemplos de operações anteriores.</p></div>
+        <button type="button" id="lr-export" hidden>Exportar análise ↓</button>
+      </div>
+      <div id="lr-drop" class="lr-card">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 24V7a2 2 0 0 1 2-2h7l4 4h8a2 2 0 0 1 2 2v3M4 13h9m-9 0 2 13h21l2-9H18M17 22V13m-4 4 4-4 4 4"/></svg>
+        <div><h2>Arraste os arquivos VOS aqui</h2>
+        <p>Selecione vários arquivos de uma vez · VOS 4.0 · .xlsm ou .xlsx · até 40 MB por arquivo</p></div>
+        <input type="file" id="lr-files" multiple accept=".xlsx,.xlsm" hidden>
+        <button type="button" id="lr-add">Selecionar arquivos</button>
+      </div>
+      <div class="lr-note"><span id="lr-location">Leitura local, separada da operação atual.</span><span id="lr-status" role="status"></span></div>
+      <details class="lr-card" id="lr-library" hidden><summary>Arquivos</summary><div id="lr-list"></div></details>
+      <div id="lr-empty" class="lr-card">
+        <h2>O que você poderá consultar</h2>
+        <div class="lr-grid">
+          <div><strong>Tempos por operação</strong><p>Quanto tempo os ternos registraram por tampa, translado e remoção. Compare STS e MHC.</p></div>
+          <div><strong>Frases da equipe</strong><p>Encontre como os colegas descreveram uma ocorrência por sigla, navio ou palavra.</p></div>
+          <div><strong>Pontos para revisar</strong><p>Localize siglas desconhecidas, tempos sem frase e diferenças de quantidade.</p></div>
+        </div>
+      </div>
+      <div id="lr-results" hidden>
+        <div class="lr-card lr-report">
+          <div class="lr-filters">
+            <label>Arquivo<select id="lr-source"></select></label>
+            <label>Equipamento<select id="lr-crane"></select></label>
+            <label>Sigla<select id="lr-code"></select></label>
+            <label>Buscar<input id="lr-search" type="search" placeholder="Navio, bay ou trecho da frase"></label>
+            <button id="lr-reset" type="button">Limpar filtros</button>
+          </div>
+          <div id="lr-summary" class="lr-grid"></div>
+          <div id="lr-overlap" hidden></div>
+          <div id="lr-tabs" role="group" aria-label="Consulta do histórico">
+            <button type="button" data-lr="patterns">Tempos e padrões</button>
+            <button type="button" data-lr="frequent">Frases frequentes</button>
+            <button type="button" data-lr="examples">Registros</button>
+            <button type="button" data-lr="review">Para revisar</button>
+          </div>
+          <div id="lr-output"></div>
+        </div>
+      </div>
+    </section>
     <footer><span>VOS · Relatório operacional</span></footer>
   </main>
-  <script src="excel-row.js?v=a3ce45bad679"></script>
+  <script src="excel-row.js?v=a6a5cd067526"></script>
   <script src="phrases.js?v=56feb13cbe0a"></script>
-  <script src="navigation.js?v=8278cf0239a6"></script><script src="auto-vos.js?v=4c8f696554db"></script>
+  <script src="navigation.js?v=51f589f23844"></script><script src="auto-vos.js?v=4c8f696554db"></script>
   <script src="analysis.js?v=b2c8162b0200"></script>
   <script src="analysis-view.js?v=417edfa526a1"></script>
   <script src="overview.js?v=455e6501ae3e"></script>
   <script src="vos-workbook.js?v=bb597c99c3a9"></script>
   <script src="import-operation.js?v=6627f5c1a00d"></script>
+  <script src="learning.js?v=3f6993395ed2"></script>
 </body>
 </html>
 

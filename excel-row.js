@@ -501,6 +501,7 @@
   }
   window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
   window.vosExcel.importStart=importStart;
+  window.vosExcel.configuredRates=()=>({...rates});
   window.vosExcel.prepareImports=summarize=>{
     let changed=false;
     for(const [key,b] of Object.entries(bases)){
