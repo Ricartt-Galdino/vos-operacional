@@ -250,6 +250,18 @@
     }
     warning.textContent = missing.length ? 'Tempo sem frase no preenchimento · '+missing.join(', ') : '';
   }
+  let editing=null;
+  function checkpoint(field){
+    if(editing===field)return;
+    editing=field;
+    const key=currentKey,value=overrides[key]?.[field];
+    window.dispatchEvent(new CustomEvent('vos-before-cell-edit',{detail:{key,field,value}}));
+  }
+  function restoreCell({key,field,value}){
+    const row=overrides[key]??={};
+    if(value===undefined)delete row[field];else row[field]=value;
+    persist(rowKey,overrides);
+  }
   for(const field of fields){
     if(field==='_')continue;
     const cells=field==='GUT'?panel.querySelector('.excel-protected'):fields.indexOf(field)<7?movementCells:delayCells;
@@ -263,6 +275,7 @@
     if(counts.has(field))input.inputMode='numeric';
     input.oninput=()=>{
       if(input.readOnly)return;
+      checkpoint(field);
       if(timeFields.has(field))input.value=input.value.replace(/[^0-9:]/g,'');
       status.textContent='';
       const row=overrides[currentKey] ||= {};
@@ -272,6 +285,7 @@
       window.dispatchEvent(new Event('vos-excel-edited'));
     };
     input.addEventListener('blur',()=>{
+      editing=null;
       if(!timeFields.has(field)||!input.value.trim()||input.value===normalizeTime(input.value))return;
       input.value=normalizeTime(input.value);
       const row=overrides[currentKey] ||= {};
@@ -281,10 +295,12 @@
     });
     const description = document.createElement('small');
     description.className = 'excel-description';
-    description.textContent = descriptions[field];
+    description.textContent = ({HCM:'Mov. de tampas',WCY:'Fila no terminal',CBR:'Quebra STS / MHC'})[field]||descriptions[field];
+    description.title = descriptions[field];
     const origin=document.createElement('small');origin.className='excel-origin';origins[field]=origin;
     const reset=document.createElement('button');reset.type='button';reset.className='excel-reset';reset.textContent='↺';reset.title='Voltar ao automático: '+field;reset.setAttribute('aria-label',reset.title);reset.hidden=true;resets[field]=reset;
     reset.onclick=()=>{delete (overrides[currentKey]||{})[field];persist(rowKey,overrides);render(activeContext,currentKey,'',activeText,activeTotal,panel.parentElement);window.dispatchEvent(new Event('vos-excel-edited'));};
+    reset.addEventListener('click',()=>{editing=null;checkpoint(field);editing=null;},true);
     label.append(description,input,origin,reset);cells.append(label);inputs[field]=input;
   }
   function updateOrigins(){
@@ -310,11 +326,12 @@
   ];
   function resetCopyButton(group){
     group.button.innerHTML=copyIcon;const caption=document.createElement('span');caption.textContent=group.label;group.button.append(caption);
-    group.button.classList.remove('copy-success');group.button.closest('.excel-block').classList.remove('is-copied');
+    group.button.classList.remove('copy-success');group.block.classList.remove('is-copied');
     group.button.title=group.label+' ('+group.fields[0]+' a '+group.fields.at(-1)+'). Cole em '+group.start+' no horário desejado · '+group.range;
     group.button.setAttribute('aria-label',group.button.title);
   }
   for(const group of groups){
+    group.block=group.button.closest('.excel-block');
     resetCopyButton(group);
     group.button.onclick=()=>copyBlock(group);
   }
@@ -339,7 +356,7 @@
     clearTimeout(group.timer);
     group.button.textContent='✓ '+group.success;
     group.button.classList.add('copy-success');
-    group.button.closest('.excel-block').classList.add('is-copied');group.button.title=group.success+' — cole em '+group.start;
+    group.block.classList.add('is-copied');group.button.title=group.success+' — cole em '+group.start;
     group.button.setAttribute('aria-label','Bloco copiado — cole em '+group.start);
     group.timer=setTimeout(()=>{
       resetCopyButton(group);
@@ -501,7 +518,13 @@
   }
   window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
   window.vosExcel.importStart=importStart;
+  window.vosExcel.restoreCell=restoreCell;
   window.vosExcel.configuredRates=()=>({...rates});
+  window.vosExcel.previewOperations=(context,key,text,total)=>{
+    const saved={...bases[key],equipment:context.equipment,rates:bases[key]?.rates||rates};
+    const automatic=calculateValues(context,text,total,key,true,saved);
+    return Object.fromEntries(['HCM','HCT','CMO'].map(field=>[field,rowValue(field,key,automatic)]));
+  };
   window.vosExcel.prepareImports=summarize=>{
     let changed=false;
     for(const [key,b] of Object.entries(bases)){

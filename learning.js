@@ -247,9 +247,9 @@
     note.append(el('summary','Como ler os resultados'),el('p','Cada linha representa uma hora de um terno. Usamos a data sugerida pela planilha. Sem data ou navio, só detectamos arquivos repetidos por conteúdo. A mediana exclui trocas de equipamento dentro da hora, tempos ausentes, somas acima de 60 min, campos inválidos e quantidades sem referência. Os tempos totais incluem os minutos lidos mesmo em horas para revisar.'));
     $('output').append(note);
   }
-  function frequentPhrases(){
-    const groups=new Map(),selected=$('code').value;
-    for(const r of filtered)for(const {code,line} of r.phrases){
+  function frequentPhrases(list=filtered,selected=$('code').value){
+    const groups=new Map();
+    for(const r of list)for(const {code,line} of r.phrases){
       if(selected&&selected!==code)continue;
       // Group by wording, keeping dimensions (20/40 feet), yard IDs and crane IDs distinct.
       const pattern=norm(line).replace(/\b\d+\b(?!\s*(?:PES\b|['"′]))/g,'#')
@@ -357,6 +357,18 @@
   for(const b of $('tabs').children)b.onclick=()=>{tab=b.dataset.lr;page=0;render();};
   window.addEventListener('vos-view',e=>{if(e.detail==='learning')ready??=init();});
   window.addEventListener('vos-rates-updated',()=>{if(ready)filter();});
+  window.vosLearning=async code=>{
+    await (ready??=init());
+    const unique=new Map(),skip=new Set();
+    for(const r of rows){
+      const id=r.ship&&Number.isFinite(r.time)?JSON.stringify([norm(r.ship),r.gang,r.time]):r.source+'/'+r.gang+'/'+r.n;
+      const prev=unique.get(id);
+      if(prev&&(prev.text!==r.text||prev.equipment!==r.equipment||JSON.stringify(prev.values)!==JSON.stringify(r.values)))skip.add(id);
+      unique.set(id,r);
+    }
+    const list=[...unique].filter(([id])=>!skip.has(id)).map(([,r])=>r);
+    return {patterns:aggregate(list,code),phrases:frequentPhrases(list,code).slice(0,5)};
+  };
   const openLearning=()=>{if(location.hash==='#aprendizado')window.showVosView('learning');};
   window.addEventListener('hashchange',openLearning);
   openLearning();

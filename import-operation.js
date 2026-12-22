@@ -146,7 +146,7 @@
     const node=document.createElement(type);node.className=cls;node.textContent=text;return node;
   };
   const $=id=>document.getElementById(id);
-  const launch=el('button','Importar operação do Excel');launch.id='import-open';launch.type='button';
+  const launch=el('button','Continuar VOS do Excel');launch.id='import-open';launch.type='button';
   const picker=el('input');picker.type='file';picker.id='import-file';picker.hidden=true;picker.accept='.xlsm,.xlsx';
   const bar=document.querySelector('#ships-view .ship-source');
   bar.firstElementChild.replaceWith(launch,picker);

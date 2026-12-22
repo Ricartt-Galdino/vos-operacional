@@ -14,6 +14,43 @@
   };
   const colors=['','#2563eb','#168348','#b86300','#7c3aed','#0e7490'];
   const stampLabel=time=>engine.dateLabel(time).slice(0,5)+' · '+engine.label(time);
+  function destinations(ctx,bays,overview,from,work){
+    const to=$('cmo-to'),resolve=engine.bayFor(ctx.id);
+    const panel=el('section','bay-assist bay-destinations');
+    const title=el('h3','','Destinos previstos'),list=el('div','bay-dest-list');
+    title.append(el('span','',work?'Lista '+work.label+' · '+equipment(ctx.equipment):'N4'));
+    const columns=row('bay-dest-grid bay-dest-head',...['Bay','Carga','Descarga','Área',''].map(s=>el('span','',s)));
+    const buttons=[];
+    const order=work?[...new Set(work.route)]:Object.keys(bays).sort((a,b)=>a-b);
+    for(const bay of order){
+      const b=bays[bay],open=overview.hatch.bays.find(h=>+h.bay===+bay)?.open;
+      const area=b.hold?(b.deck?'Porão e deck':'Porão'):b.deck?'Deck':'—';
+      const pick=button('bay-dest-grid bay-dest','',()=>{
+        to.value=bay;to.dispatchEvent(new Event('input',{bubbles:true}));
+        const question=$('operation-fields').querySelector('input[name=casaria]:checked, input[name=casaria]');
+        (question||to).focus({preventScroll:true});
+      });
+      const name=el('strong','','Bay '+bay),zone=el('span','bay-zone',area),state=el('span','bay-dest-state');
+      if(b.sources.length>1||+b.sources[0]!==+bay)name.append(el('small','','N4 · '+b.sources.join(' / ')));
+      if(open)zone.append(el('small','',open+(open===1?' tampa aberta':' tampas abertas')));
+      pick.dataset.destination=bay;
+      pick.title='Posições N4 · '+b.sources.join(', ')+(work?' · Área conforme CPD':' — Porão '+b.hold+' · Deck '+b.deck);
+      pick.append(name,el('span',b.LOAD?'':'bay-zero',b.LOAD||'—'),el('span',b.DISCH?'':'bay-zero',b.DISCH||'—'),zone,state);
+      list.append(pick);buttons.push({pick,bay,state,b,area,open});
+    }
+    function mark(){
+      const start=resolve(from.value),end=resolve(to.value);
+      for(const {pick,bay,state,b,area,open} of buttons){
+        const origin=!!start&&+bay===+start,selected=!origin&&!!end&&+bay===+end;
+        pick.disabled=origin;
+        pick.setAttribute('aria-pressed',String(selected));
+        pick.setAttribute('aria-label','Bay '+bay+' · carga '+b.LOAD+' · descarga '+b.DISCH+' · '+area+(open?' · tampas abertas '+open:'')+(origin?' · origem':''));
+        state.textContent=origin?'Origem':selected?'✓':'›';
+      }
+    }
+    panel.append(title,columns,list);to.closest('label').after(panel);
+    from.addEventListener('input',mark);to.addEventListener('input',mark);mark();
+  }
   function suggest(code){
     const ids={HCT:'hct-bay',CMO:'cmo-from',GBM:'gbm-bay',HLT:'hlt-bay'};
     const field=$(ids[code]),ctx=context();
@@ -42,6 +79,26 @@
       }
       (field.closest('.hct-pair')||field.parentElement).after(hint);
     }
+    let bays=window.vosPlan?.bays(ctx.id);
+    const work=code==='CMO'&&window.vosWorkList?.byCrane(ctx.id,ctx.equipment);
+    if(work)bays=Object.fromEntries(Object.entries(work.bays).map(([bay,b])=>[bay,{...b,hold:bays?.[bay]?.hold,deck:bays?.[bay]?.deck}]));
+    if(code==='CMO'&&bays&&Object.keys(bays).length){
+      destinations(ctx,bays,overview,field,work);
+    }else if(bays){
+      const target=field;
+      const choices=el('div','bay-assist bay-hatches');
+      choices.append(el('small','',code==='HCT'?'Bays com porão previsto · N4':'Bays previstas · N4'));
+      for(const bay of Object.keys(bays).sort((a,b)=>a-b)){
+        const b=bays[bay];
+        if(code==='HCT'&&!b.hold)continue;
+        const pick=button('bay-choice','Bay '+bay,()=>{
+          target.value=bay;target.dispatchEvent(new Event('input',{bubbles:true}));target.focus();
+        });
+        pick.title=b.LOAD+' cargas · '+b.DISCH+' descargas · '+b.hold+' no porão';
+        choices.append(pick);
+      }
+      if(choices.children.length>1)(target.closest('.hct-pair')||target.closest('label')).after(choices);
+    }
     if(code!=='HCT')return;
     const {hatch}=overview;
     const open=hatch.bays.filter(b=>b.open>0).sort((a,b)=>Number(b.bay===pos?.bay)-Number(a.bay===pos?.bay));
@@ -56,6 +113,8 @@
         $('hct-quantity').focus();$('hct-quantity').select();
       });
       b.dataset.bay=item.bay;b.title='Preparar fechamento na bay '+item.bay+'. Ajuste a quantidade antes de adicionar.';
+      const sources=hatch.events.filter(e=>e.bay===item.bay&&e.action==='opened'&&e.time>=(item.since||0));
+      b.append(el('small','',[...new Set(sources.map(e=>e.gang+'º · '+stampLabel(e.time)))].join(' / ')||'Saldo inicial'));
       assist.append(b);
     }
     if(hatch.unknown||hatch.shortages.length){

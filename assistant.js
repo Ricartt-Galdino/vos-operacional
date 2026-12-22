@@ -1,0 +1,399 @@
+(()=>{
+  'use strict';
+  const A=window.vosAnalysis,R=window.vosRecords,E=window.vosExcel;
+  const $=id=>document.getElementById(id),ctx=window.getGangPhraseContext,sc=window.getVosSchedule;
+  const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
+  function btn(text,fn,cls=''){const n=el('button',text,cls);n.type='button';n.onclick=fn;return n;}
+  function input(type,value){const n=el('input');n.type=type;n.value=value;return n;}
+  function label(text,n){const l=el('label',text);l.append(n);return l;}
+  const name=r=>r.gang+'º terno · '+A.dateLabel(r.time)+' · '+A.label(r.time);
+  const ship=()=>A.fleet().find(s=>s.id===ctx()?.id);
+  const key=()=>A.keyOf({...ctx(),...sc()});
+  const hour=3600000;
+  function period(id,gang,time){
+    const index=(new Date(time).getUTCHours()+23)%6,start=new Date(time-index*hour);
+    return {id,gang,date:start.toISOString().slice(0,10),shift:start.getUTCHours(),hour:index,time};
+  }
+  const keys={texts:'vos-hourly-phrases-v1',values:'vos-valores-excel-v1',bases:'vos-calculation-basis-v1',timeline:'vos-equipment-timeline-v1',analysis:'vos-analysis-v1',events:'vos-n4-moves-v1',fleet:'vos-auto-ships-v1',rates:'vos-minutos-v1'};
+  function snapshot(){
+    const raw={},data={};
+    for(const [part,k] of Object.entries(keys)){raw[part]=localStorage.getItem(k);data[part]=JSON.parse(raw[part]||'{}');}
+    return {raw,data,context:key()};
+  }
+  function commit(plan){
+    const {raw,data}=plan;
+    if(plan.context!==key()||Object.keys(keys).some(p=>raw[p]!==localStorage.getItem(keys[p])))throw Error('Dados alterados. Confira uma nova prévia.');
+    const changed=[];
+    try{
+      for(const part of ['texts','values','bases','analysis','events','timeline']){
+        const value=JSON.stringify(data[part]);
+        if(value===(raw[part]||'{}'))continue;
+        localStorage.setItem(keys[part],value);changed.push(part);
+      }
+    }catch{
+      for(const p of changed.reverse())raw[p]==null?localStorage.removeItem(keys[p]):localStorage.setItem(keys[p],raw[p]);
+      throw Error('Sem espaço para salvar o lote.');
+    }
+    E.applyImport(data.values,data.bases,data.timeline);R.applyImport(data.texts);
+    A.reloadSettings();
+    const s=sc();R.switchHour(s.date,s.shift,s.hour);
+    window.dispatchEvent(new Event('vos-records-synced'));refresh();
+  }
+  function intervals(next){
+    if(!ctx())return;
+    const p=A.prefs(ctx().id),k=key(),old=p.extra?.[k];
+    if(!old?.intervals?.length&&!next.length)return;
+    const extra={...p.extra,[k]:{...old,intervals:next}};
+    if(!next.length&&!old?.bays?.length)delete extra[k];
+    if(A.save(ctx().id,{...p,extra}))return old?.intervals;
+  }
+  const dialog=el('dialog','','pa-dialog'),body=el('div','','pa-body'),actions=el('div','','pa-actions'),status=el('p','','pa-warning');
+  status.setAttribute('role','alert');document.body.append(dialog);
+  function show(title){
+    const head=el('div','','pa-head'),r={...ctx(),time:A.stamp(sc())};
+    head.append(el('strong',title),btn('Fechar',()=>dialog.close()));
+    body.replaceChildren();actions.replaceChildren();status.textContent='';
+    dialog.replaceChildren(head,el('small',ctx().name+' · '+name(r)),body,status,actions);
+    dialog.setAttribute('aria-label',title);dialog.showModal();dialog.scrollTop=0;
+  }
+  const error=e=>status.textContent=e.message;
+  const toolbar=el('div','','pa-tools'),context=el('div','','pa-context'),commands=el('div','','pa-commands');
+  const balance=el('div','','pa-balance'),next=btn('Pendências',queue);
+  const notice=el('div','','pa-notice');notice.setAttribute('role','status');document.body.append(notice);
+  let dismissal;
+  function notify(message){
+    clearTimeout(dismissal);notice.textContent=message;
+    dismissal=setTimeout(()=>{notice.textContent='';},4200);
+  }
+  toolbar.append(context,commands);
+  $('phrase-buttons').before(toolbar);
+  const guidance=el('div','','n4-guide');
+  toolbar.after(guidance);
+  const dismissed=new Set();
+  const minute=60000,hhmm=t=>new Date(t).toISOString().slice(11,16);
+  function guideMoves(r,records,open,resolve){
+    guidance.replaceChildren();
+    const own=records.filter(x=>x.gang===r.gang);
+    let latest=0;
+    for(const row of own)for(const e of row.n4)if(e.t>latest)latest=e.t;
+    if(!latest)return;
+    guidance.append(el('span','Último movimento N4 · '+A.dateLabel(latest)+' '+hhmm(latest)));
+    if(!r.n4.length||r.n4.some(e=>e.eq!==r.equipment))return;
+    const events=[...r.n4].sort((a,b)=>a.t-b.t);
+    for(const b of open){
+      const atBay=events.filter(e=>e.bay&&resolve(e.bay)===resolve(b.bay));
+      const last=atBay.at(-1);
+      if(!last||!(last.tier>=80)||atBay.some(e=>e.t===last.t&&!(e.tier>=80)))continue;
+      context.querySelector('[data-close-bay="'+b.bay+'"]')?.remove();
+      const close=btn('Deck na bay '+b.bay+' · Conferir fechamento de '+b.open,()=>{
+        if(openCode('HCT'))$('hct-form').querySelector('[data-bay="'+b.bay+'"]')?.click();
+      },'deck-check');
+      close.title='Saldo aberto do navio. Confirme se houve fechamento e confira a quantidade.';
+      guidance.append(close);
+    }
+    const previous=own.find(x=>x.time===r.time-hour&&x.equipment===r.equipment);
+    const prior=previous?.n4.at(-1);
+    if(prior?.eq===r.equipment)events.unshift(prior);
+    for(let i=1;i<events.length;i++){
+      const a=Math.floor(events[i-1].t/minute)*minute,b=Math.floor(events[i].t/minute)*minute;
+      if(b-a<10*minute)continue;
+      if([previous,r].some(row=>row?.extra?.intervals?.some(v=>row.time+v.start*minute<b&&row.time+v.end*minute>a)))continue;
+      const id=JSON.stringify([r.key,r.equipment,a,b]);
+      if(dismissed.has(id))continue;
+      const gap=btn(hhmm(a)+'–'+hhmm(b)+' · '+(b-a)/minute+' min sem movimentos',()=>stopDialog('',false,{a,b,id}),'gap-check');
+      gap.title='Conferir possível paralisação. Nenhum tempo é lançado sem confirmação.';
+      guidance.append(gap);
+    }
+  }
+  function openCode(code){
+    const control=document.querySelector('#phrase-buttons [data-code="'+code+'"]');
+    if(control)control.click();
+    else notify('Ative '+code+' em Configurar paralisações para usar este atalho.');
+    return Boolean(control);
+  }
+  function stock(overview,size){
+    const form=$('operation-form');
+    for(const field of ['action','size']){
+      const option=form.querySelector('input[name="gbm-'+field+'"][value="'+(field==='action'?'Embarcou':size)+'"]');
+      option.checked=true;
+    }
+    $('gbm-quantity').value=overview.gear[size].balance;
+    $('gbm-quantity').dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function guide(code){
+    const s=ship();if(!s)return;
+    const model=A.throughHour(s,sc()),o=model.overview;
+    const form=$(code==='HCT'?'hct-form':'operation-form');
+    form.querySelectorAll('.pa-guide').forEach(n=>n.remove());
+    const box=el('div','','pa-guide'),hint=el('div','','pa-warning');
+    const preview=$(code==='HCT'?'hct-preview':'operation-preview');
+    preview.before(box);box.append(hint);
+    const pos=o.lastKnown.get(ctx().equipment)?.bay;
+    const planned=window.vosPlan.bays(s.id);
+    const operational=A.bayFor(s.id);
+    let crossing;
+    if(code==='CMO'&&/^STS/.test(ctx().equipment)){
+      const id='vos-casaria-v1:'+s.id,settings=el('details'),limit=input('number',localStorage.getItem(id)||'');
+      limit.min='1';limit.max='999';limit.placeholder='Ex. 42';
+      const title=el('summary','Referência da casaria · opcional');
+      const note=el('small'),answer=btn('',()=>{
+        const choice=form.querySelector('input[name="casaria"][value="'+answer.dataset.answer+'"]');
+        choice.click();
+      });
+      settings.append(title,label('Última bay antes da casaria, em ordem crescente',limit),
+        btn('Salvar para este navio',()=>{
+          if(!limit.checkValidity()){limit.reportValidity();return;}
+          try{
+            if(limit.value)localStorage.setItem(id,limit.value);else localStorage.removeItem(id);
+            note.textContent=limit.value?'Referência salva.':'Referência removida.';
+            check();
+          }catch{note.textContent='Não foi possível salvar.';}
+        }),note);
+      crossing=(from,to)=>{
+        const ref=Number(localStorage.getItem(id));
+        title.textContent='Casaria · '+(ref?'após a bay '+ref:'definir referência para este navio');
+        answer.hidden=!ref||!from||!to||+from===+to;
+        if(answer.hidden)return;
+        const pass=(+from<=ref)!==(+to<=ref);
+        answer.dataset.answer=pass?'Sim':'Não';
+        answer.textContent='Sugerido pela referência · '+(pass?'com':'sem')+' passagem de casaria';
+      };
+      box.append(settings,answer);
+    }
+    if(code==='WCH'&&pos&&planned){
+      const b=Object.entries(planned).find(([bay])=>+bay===+pos)?.[1];
+      if(b)box.append(el('small','Bay '+pos+' · '+b.LOAD+' cargas previstas no navio'));
+    }
+    if(code==='GBM'){
+      for(const size of [20,40]){
+        const g=o.gear[size];
+        if(!g.balance)continue;
+        const origins=new Set(model.records.flatMap(r=>r.boxes.filter(b=>b.down&&+b.size===size&&b.bay).map(b=>b.bay)));
+        box.append(btn('Embarcar '+g.balance+' de '+size+' pés',()=>stock(o,size)),el('small','Descidas registradas nas bays '+([...origins].join(', ')||'não informadas')));
+      }
+      if(o.missingBoxes)box.append(el('small',o.missingBoxes+' box(es) faltantes informados no histórico. Confira a condição atual.'));
+    }
+    if(code==='HCT'||code==='GBM')form.querySelector('fieldset').after(box);
+    const value=n=>form.querySelector('[name="'+n+'"]:checked')?.value;
+    function check(){
+      let msg='';
+      if(code==='HCT'&&value('hct-operation')==='Fechamento'&&$('hct-bay').value){
+        const qty=o.hatch.bays.find(b=>+b.bay===+operational($('hct-bay').value))?.open||0;
+        if(+$('hct-quantity').value>qty)msg='Saldo registrado nesta bay: '+qty+'. Confira o saldo inicial e os outros ternos.';
+      }
+      if(code==='GBM'&&value('gbm-action')==='Embarcou'&&value('gbm-size')){
+        const qty=o.gear[value('gbm-size')].balance;
+        if(+$('gbm-quantity').value>qty)msg='Apenas '+qty+' em terra nos registros. Confira antes de embarcar.';
+      }
+      if(code==='CMO'){
+        const from=operational($('cmo-from').value),to=operational($('cmo-to').value);
+        crossing?.(from,to);
+        if(from&&to&&+from===+to)msg='As duas posições pertencem à bay '+from+'. Escolha outra bay para o translado.';
+      }
+      hint.textContent=msg;
+    }
+    form.oninput=check;form.onchange=check;check();
+  }
+  function pending(model,gang){
+    const rows=model.current.filter(r=>r.gang===gang);
+    const items=model.pending.filter(i=>i.r.current&&i.r.gang===gang)
+      .map(i=>({r:i.r,label:i.message,field:i.field,code:i.code}));
+    for(const group of window.vosLaunch.checklist(rows).groups)
+      for(const {r,label} of group.pending)items.push({r,label:group.title+' · '+label,part:group.part});
+    return items.sort((a,b)=>a.r.time-b.r.time||a.r.gang-b.r.gang);
+  }
+  function follow(s,item){
+    R.open(s,item.r,item.field,item.code);
+    if(item.part){
+      const n=document.querySelector('.xl-tracking button[data-part="'+item.part+'"]')||
+        (item.part==='phrases'?$('phrase-copy'):document.querySelector('[data-copy-block="'+item.part+'"]'));
+      n?.scrollIntoView?.({block:'center'});n?.focus();
+    }
+  }
+  function queue(){
+    const s=ship(),gang=ctx().gang,list=pending(A.analyze(s,sc()),gang);
+    show('Pendências do '+gang+'º terno · '+list.length);
+    for(const item of list){
+      const b=btn(name(item.r)+' — '+item.label,()=>{
+        dialog.close();follow(s,item);
+      },'pa-row');body.append(b);
+    }
+    if(!list.length)body.append(el('p','Nenhuma pendência para este terno nesta escala.'));
+    else actions.append(btn('Ir à primeira →',()=>body.firstElementChild.click(),'pa-primary'));
+  }
+  function refresh(){
+    const s=ship();if(!s||document.querySelector('.phrase-panel').hidden)return;
+    const m=A.analyze(s,sc()),o=A.throughHour(s,sc()).overview,r=m.current.find(x=>x.key===key());
+    if(!r)return;
+    const location=o.lastKnown.get(r.equipment),pos=location?.bay,open=o.hatch.bays.filter(b=>b.open);
+    const plan=Object.entries(window.vosPlan.bays(s.id)||{}).find(([bay])=>+bay===+pos)?.[1];
+    const initial=A.bayFor(s.id)(m.options.positions?.[r.equipment]);
+    const crane=r.equipment||'Sem equipamento';
+    const current=location?.record?' · Bay '+pos:o.uncertain.has(r.equipment)?' · Conferir bay':initial&&!pos?' · Bay atual desconhecida':'';
+    const start=btn(initial?'Bay inicial · '+initial:'Definir bay inicial',()=>A.openInitialBays(s,r.equipment),'pa-start');
+    start.title='Editar as posições iniciais dos equipamentos de '+s.name;
+    context.replaceChildren(el('strong',crane+current),start);
+    if(plan)context.append(el('span','Previsto · Carga '+plan.LOAD+' · Descarga '+plan.DISCH));
+    const work=window.vosWorkList?.byCrane(s.id,r.equipment);
+    if(work)context.append(el('span','Lista '+work.label+' · Sequência prevista '+work.route.join(' → ')));
+    for(const b of open){
+      const close=btn('Fechar '+b.open+' · bay '+b.bay,()=>{
+        if(openCode('HCT'))$('hct-form').querySelector('[data-bay="'+b.bay+'"]')?.click();
+      });
+      close.dataset.closeBay=b.bay;context.append(close);
+    }
+    for(const n of [20,40])if(o.gear[n].balance)context.append(btn('Em terra · '+o.gear[n].balance+' × '+n+' pés',()=>{
+      if(openCode('GBM')&&$('gbm-quantity'))stock(o,n);
+    }));
+    const events=window.vosMoves?.summary(r,m.records);
+    if(events)context.append(events);
+    guideMoves(r,m.records,open,A.bayFor(s.id));
+    const items=pending(m,r.gang);
+    next.textContent='Pendências · '+items.length;
+    next.hidden=!items.length;
+    next.title='Ver pendências do '+r.gang+'º terno nesta escala';
+    const panel=document.querySelector('.sheet-scroll')||document.querySelector('.excel-blocks');if(panel&&!balance.isConnected)panel.after(balance);
+    const total=r.row.totalMinutes,unique=new Set(),intervals=r.extra.intervals||[];
+    let duration=0;
+    for(const i of intervals)for(let t=i.start;t<i.end;t++){unique.add(t);duration++;}
+    balance.replaceChildren();
+    const bar=el('div','','pa-track');
+    for(const [code,min] of Object.entries(r.row.minutes)){
+      const seg=el('i');seg.style.width=Math.min(100,min/60*100)+'%';seg.title=code+' · '+min+' min';bar.append(seg);
+    }
+    balance.append(el('strong',r.moves+' mov.'),bar,el('span',total+' min registrados'));
+    if(total>60)balance.append(el('span','Excesso de '+(total-60)+' min','pa-warning'));
+    if(duration>unique.size)balance.append(el('span','Sobreposição · '+(duration-unique.size)+' min','pa-warning'));
+    if(total>=60&&r.moves)balance.append(el('span','Confira a produção de '+r.moves+' movimentos.','pa-warning'));
+    if(total){
+      const detail=el('details');detail.append(el('summary','Detalhar'),el('span',Object.entries(r.row.minutes).map(([c,n])=>c+' '+n+' min').join(' · ')));balance.append(detail);
+    }
+    const other=items.find(i=>i.r.time>r.time)||items.find(i=>i.r.time<r.time);
+    if(other)balance.append(btn('Próxima pendência · '+A.label(other.r.time)+' →',()=>{
+      if(key()===r.key)follow(s,other);
+    },'pa-forward'));
+  }
+  let timer;
+  function schedule(){clearTimeout(timer);timer=setTimeout(refresh,140);}
+  for(const event of ['vos-progress-updated','vos-analysis-settings','vos-launch-updated','vos-records-synced','vos-rates-updated'])window.addEventListener(event,schedule);
+  window.addEventListener('vos-view',e=>{if(e.detail==='phrases')schedule();else clearTimeout(timer);});
+  window.addEventListener('vos-context',()=>{context.replaceChildren();guidance.replaceChildren();balance.replaceChildren();schedule();});
+
+  const stops=['CBR','WCY','WCB','SFT','WTH','JDL','UNS','WR','OTH'];
+  const hh=h=>String(h).padStart(2,'0');
+  function split(start,end){
+    if(!(end>start)||end-start>24*hour)throw Error('Confira o intervalo. O limite é de 24 horas.');
+    const slots=[];
+    for(let time=Math.floor(start/hour)*hour;time<end;time+=hour)
+      slots.push({time,start:Math.max(0,(start-time)/60000),end:Math.min(60,(end-time)/60000)});
+    return slots;
+  }
+  function intervalPlan(s,gangs,code,phrase,start,end,replace){
+    const plan=snapshot(),d=plan.data;
+    const settings=d.analysis[s.id]??={};settings.extra??={};
+    const lines=[];
+    if(!gangs.length||!phrase.trim())throw Error('Selecione os ternos e informe a frase.');
+    if(!stops.includes(code)||new Set(gangs).size!==gangs.length||gangs.some(g=>!Number.isInteger(g)||g<1||g>s.gangs))throw Error('Confira a paralisação e os ternos.');
+    const cleaned=phrase.trim().replace(new RegExp('^'+code+'\\s*:\\s*','i'),'').trim();
+    if(!cleaned||/^[a-z]{2,4}\s*:/i.test(cleaned))throw Error('Digite apenas a descrição da paralisação, sem outra sigla.');
+    if(/[\r\n]/.test(phrase.trim()))throw Error('Use uma única frase para o intervalo.');
+    for(const slot of split(start,end))for(const gang of gangs){
+      const r=period(s.id,gang,slot.time),k=A.keyOf(r),prior=d.texts[k]||'',extra=settings.extra[k]??={bays:[],intervals:[]};
+      const context={id:s.id,gang,equipment:s.equipment?.[gang-1]||''};
+      const before=E.snapshot(context,k,prior,R.summarizeOccurrences(prior),true);
+      d.bases[k]??={equipment:before.equipment,rates:E.configuredRates()};
+      const list=extra.intervals??=[];
+      const mins=slot.end-slot.start,old=before.minutes[code]||0;
+      if(list.some(i=>i.start<slot.end&&slot.start<i.end))throw Error(name(r)+' · Intervalo sobreposto. Confira em Bays e intervalos.');
+      if(before.invalid.includes(code))throw Error(name(r)+' · Corrija o tempo de '+code+'.');
+      const pattern=new RegExp('^\\s*'+code+'\\s*:','i');
+      let entries=prior.split('\n');
+      const exists=entries.some(l=>pattern.test(l))||old;
+      const substitute=exists&&replace&&!list.some(i=>i.code===code);
+      const total=mins+(substitute?0:old);
+      if(total>60)throw Error(name(r)+' · '+code+' ultrapassa 60 minutos. Confira o valor anterior.');
+      if(substitute)entries=entries.filter(l=>!pattern.test(l));
+      const line=code+': '+cleaned;
+      if(!entries.includes(line))entries.push(line);
+      d.texts[k]=R.groupSameCodes(entries.join('\n').trim());
+      (d.values[k]??={})[code]=E.format(total);
+      list.push({code,start:slot.start,end:slot.end});
+      lines.push(name(r)+' · '+code+' '+E.format(old)+' → '+E.format(total)+(substitute?' · substituir frase e tempo':exists?' · manter anterior':'')+
+        (before.totalMinutes-old+total>60?' · soma da hora acima de 60 min':''));
+    }
+    return {plan,lines};
+  }
+  function stopDialog(initial='CBR',onlyHistory=false,gap=null){
+    const s=ship(),time=gap?.a??A.stamp(sc()),date=new Date(time).toISOString().slice(0,10);
+    show(onlyHistory?'Frases do histórico':'Registrar intervalo');
+    const code=el('select'),phrase=el('textarea'),history=el('div','','pa-learn');
+    if(gap){
+      body.append(el('p',s.name+' · '+ctx().gang+'º terno · '+(gap.b-gap.a)/minute+' min sem movimentos no N4. Confira se houve parada e se o tempo já foi lançado.'));
+      code.add(new Option('Selecione o motivo',''));
+    }
+    for(const c of stops)code.add(new Option(c+' · '+E.descriptions[c],c));
+    code.value=initial;phrase.rows=2;
+    const start=input('time',hh(new Date(time).getUTCHours())+':00'),end=input('time','');
+    if(gap){start.value=hhmm(gap.a);end.value=hhmm(gap.b);}
+    const times=el('div','','pa-flex'),gangs=el('div','','pa-flex'),replace=input('checkbox','yes');
+    const boxes=Array.from({length:s.gangs},(_,i)=>{
+      const cb=input('checkbox',String(i+1));cb.checked=i+1===ctx().gang;
+      gangs.append(label((i+1)+'º terno ',cb));return cb;
+    });
+    if(s.gangs>1)gangs.append(btn('Todos',()=>{for(const b of boxes)b.checked=true;invalidate();}));
+    times.append(label('Início · '+A.dateLabel(time),start),label('Fim',end));
+    const preview=el('div','','pa-preview');
+    body.append(label('Paralisação',code));
+    if(!onlyHistory)body.append(times,gangs);
+    body.append(label('Frase para o VOS',phrase),history);
+    if(!onlyHistory)body.append(label('Substituir frase e tempo desta sigla quando não houver intervalo registrado ',replace),preview);
+    const submit=btn(onlyHistory?'Adicionar frase':'Conferir distribuição',apply,'pa-primary');
+    actions.append(submit);
+    if(gap)actions.append(btn('Ignorar nesta sessão',()=>{dismissed.add(gap.id);dialog.close();refresh();}));
+    let draft;
+    function invalidate(){draft=null;status.textContent='';preview.replaceChildren();submit.textContent=onlyHistory?'Adicionar frase':'Conferir distribuição';}
+    body.oninput=body.onchange=invalidate;
+    dialog.addEventListener('close',()=>{body.oninput=body.onchange=null;},{once:true});
+    async function suggest(){
+      const c=code.value;
+      if(!c){phrase.value='';history.replaceChildren();return;}
+      phrase.value=R.phraseFor(c).replace(/^[^:]+:\s*/,'');
+      history.replaceChildren();
+      const data=await window.vosLearning(c);
+      if(c!==code.value)return;
+      const ref=data.patterns.find(p=>p.crane===ctx()?.equipment?.slice(0,3)&&p.samples.length>=3);
+      if(ref)history.append(el('small','Mediana no histórico · '+ref.median.toFixed(1)+' min por ocorrência. Confira a duração real.'));
+      if(!data.phrases.length)history.append(el('small','Sem exemplos desta sigla. Importe arquivos em Aprendizado.'));
+      else history.append(el('small','Exemplos da equipe · selecione e revise antes de usar'));
+      for(const g of data.phrases)history.append(btn(g.count+'× · '+g.line,()=>{phrase.value=g.line.replace(/^[^:]+:\s*/,'');invalidate();phrase.focus();}));
+    }
+    code.onchange=()=>{invalidate();suggest();};suggest();
+    function apply(){
+      try{
+        if(!code.value)throw Error('Escolha o motivo da parada.');
+        if(onlyHistory){
+          if(!phrase.value.trim()||/[\n\r]/.test(phrase.value))throw Error('Informe uma frase em uma linha.');
+          const text=$('phrase-result');text.value=R.groupSameCodes([text.value,code.value+': '+phrase.value.trim()].filter(Boolean).join('\n'));
+          text.dispatchEvent(new Event('input',{bubbles:true}));dialog.close();return;
+        }
+        if(draft){commit(draft.plan);dialog.close();notify(s.name+' · '+code.value+' · '+draft.lines.length+' lançamento(s) salvo(s)');return;}
+        if(!start.value||!end.value||start.value===end.value)throw Error('Informe início e fim diferentes.');
+        const a=Date.parse(date+'T'+start.value+'Z'),b=Date.parse(date+'T'+end.value+'Z')+(end.value<start.value?24*hour:0);
+        draft=intervalPlan(s,boxes.filter(b=>b.checked).map(b=>+b.value),code.value,phrase.value,a,b,replace.checked);
+        preview.replaceChildren(el('strong',(b-a)/60000+' min por terno'+(end.value<start.value?' · termina no dia seguinte':'')),...draft.lines.map(t=>el('div',t)));
+        submit.textContent='Confirmar '+draft.lines.length+' lançamento(s)';status.textContent='';
+      }catch(e){invalidate();error(e);}
+    }
+  }
+  const extras=el('details','','pa-more'),menu=el('div');
+  const oldImport=btn('Outros formatos N4',()=>window.vosMoves.open());
+  oldImport.id='n4-select-columns';
+  menu.append(btn('Frases do histórico',()=>stopDialog('CBR',true)),oldImport,$('phrase-edit'));
+  extras.append(el('summary','Mais'),menu);
+  menu.addEventListener('click',()=>{extras.open=false;});
+  document.addEventListener('click',e=>{if(!extras.contains(e.target))extras.open=false;});
+  extras.onkeydown=e=>{if(e.key==='Escape'){extras.open=false;extras.firstChild.focus();e.stopPropagation();}};
+  commands.append(btn('Registrar intervalo',()=>stopDialog(),'pa-primary'),
+    btn('Importar MoveEvent',()=>window.vosAutomatic.open(ctx().id,true)),next,extras);
+  window.vosAssistant={guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
+})();

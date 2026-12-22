@@ -4,22 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VOS · Relatório operacional</title>
-  <link rel="stylesheet" href="site.css?v=104b59fce6dc">
+  <link rel="stylesheet" href="site.css?v=71349cba0407">
+  <link rel="stylesheet" href="operation.css?v=764f3494adf6">
+  <link rel="stylesheet" href="sheet.css?v=b1bc1454e5c5">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
   <div id="accent-strip" aria-hidden="true"></div>
   <aside id="main-sidebar">
     <nav aria-label="Navegação principal">
-      <button class="nav-item" id="nav-phrases" type="button">
-        <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Preenchimento
-      </button>
       <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
         <span class="nav-icon nav-icon-ship" aria-hidden="true"></span>Navios
+      </button>
+      <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 1 3 11h6l-1 8 9-11h-7z"/></svg>Preencher automático
+      </button>
+      <button class="nav-item" id="nav-phrases" type="button">
+        <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Preenchimento
       </button>
       <button class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
       </button>
+      <details id="other-tools"><summary>Ferramentas</summary>
       <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
         <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
@@ -32,15 +38,16 @@
           <span class="nav-icon nav-icon-sliders" aria-hidden="true"></span>Configurar tempos
         </button>
         <button class="nav-item" id="nav-stoppages" type="button" aria-haspopup="dialog" aria-controls="phrase-manager">
-          <span class="nav-icon nav-icon-pause" aria-hidden="true"></span>Configurar paralisações
+          <span class="nav-icon nav-icon-pause" aria-hidden="true"></span>Frases rápidas
         </button>
       </div>
+      </details>
     </nav>
-    <div class="sidebar-caption">VOS · Controle operacional</div>
   </aside>
   <button id="nav-backdrop" hidden aria-label="Fechar menu"></button>
   <main>
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
+    <section id="automatic-view" aria-label="Preencher automático" hidden></section>
     <section id="overview-view" aria-label="Visão geral" hidden></section>
     <section id="analysis-view" aria-label="Análise operacional" hidden></section>
     <section id="learning-view" aria-labelledby="lr-title" hidden>
@@ -89,15 +96,21 @@
     </section>
     <footer><span>VOS · Relatório operacional</span></footer>
   </main>
-  <script src="excel-row.js?v=a6a5cd067526"></script>
-  <script src="phrases.js?v=56feb13cbe0a"></script>
-  <script src="navigation.js?v=51f589f23844"></script><script src="auto-vos.js?v=4c8f696554db"></script>
-  <script src="analysis.js?v=b2c8162b0200"></script>
-  <script src="analysis-view.js?v=417edfa526a1"></script>
-  <script src="overview.js?v=455e6501ae3e"></script>
-  <script src="vos-workbook.js?v=bb597c99c3a9"></script>
-  <script src="import-operation.js?v=6627f5c1a00d"></script>
-  <script src="learning.js?v=3f6993395ed2"></script>
+  <script src="excel-row.js?v=58b0564c9a5a"></script>
+  <script src="phrases.js?v=bd60cc571c7a"></script>
+  <script src="navigation.js?v=3d1dad0c9903"></script><script src="auto-vos.js?v=60b5dbc5c2d5"></script>
+  <script src="analysis.js?v=1d119bbb9daf"></script>
+  <script src="analysis-view.js?v=eed7c268eb4d"></script>
+  <script src="overview.js?v=46f2b822e934"></script>
+  <script src="vos-workbook.js?v=38684e7165e8"></script>
+  <script src="import-operation.js?v=d1c6b2d5e13d"></script>
+  <script src="learning.js?v=5c774594fca0"></script>
+  <script src="assistant.js?v=cf86edcfcda4"></script>
+  <script src="n4-moves.js?v=62368d586b35"></script>
+  <script src="automatic.js?v=88badeee6b54"></script>
+  <script src="crane-work.js?v=815ed97672ac"></script>
+  <script src="sheet.js?v=ccb9e52b7bd6"></script>
+  <script src="jbs.js?v=196603b4d86d"></script>
 </body>
 </html>
 

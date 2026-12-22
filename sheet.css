@@ -1,0 +1,227 @@
+/* Cores de cabeçalho e de entrada das abas GANG do VOS. */
+.sheet-live{margin-left:auto;font-size:12px;color:#465875;font-variant-numeric:tabular-nums}
+.vos-sheet #phrase-hours button[aria-current=time]{box-shadow:inset 4px 0 #e99d11;background:#fff3d1;color:#684300}
+.vos-sheet #phrase-hours button[aria-current=time][aria-pressed=true]{box-shadow:inset 0 -4px #ffc44a}
+.n4-guide{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;font-size:12px;color:#405775;margin:6px 0}
+.n4-guide:empty{display:none}
+.n4-guide button{padding:5px 9px;min-height:28px;font-size:12px;border-radius:5px;background:#fff8e7;color:#774901;border:1px solid #f1cc81}
+.n4-guide .deck-check{background:#eaf6ff;color:#15497b;border-color:#a9cce8}
+.n4-guide button:hover{outline:1px solid currentColor}
+#ships-view #ship-cards :is(.ship-gangs,.ship-gang-tags,.configure-ship,.ship-progress,.ship-toggle),#ships-view .fleet-key{display:none}
+#ships-view .ship-card .ship-head{display:flex;flex-wrap:wrap;cursor:default}
+#ships-view .ship-head .ship-name-input{flex:1 1 200px;min-width:0}
+#ships-view .ship-enter{color:white;background:var(--vos);border:0;padding:10px 18px;border-radius:6px;font-weight:600}
+#ships-view .ship-enter:hover{background:var(--vos-dark)}
+#ships-view .ship-card .ship-body:not(:has(.vessel-details[open])){display:none}
+#ships-view .ship-card .ship-body .fleet-actions{display:none}
+#ships-view .ship-card .ship-body:has(.fleet-plan[open]),#ships-view .ship-card .ship-body:has(.fleet-plan[open]) .fleet-actions{display:block}
+#ships-view .fleet-actions .fleet-auto{display:none}
+.jbs-list{margin-top:20px;padding:16px;border-radius:9px;background:white;border:1px solid #ced6e7}
+.jbs-list header,.jbs-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.jbs-list header{background:none;position:static;height:auto;color:#202454;padding:0}
+.jbs-list small{font-size:12px;color:#556780}
+.jbs-list header button{margin-left:auto}
+.jbs-list button{padding:8px 12px;border:1px solid #cddae9;border-radius:6px;color:#26375b;background:#fff;cursor:pointer}
+.jbs-options button{text-align:left;display:grid;gap:4px;margin-top:10px}
+.jbs-options button[data-rank="0"]{background:#edf9f5;border-color:#abdccd}
+.jbs-list button:hover{border-color:#3461c6;background:#edf5ff}
+.jbs-list details{font-size:12px;margin-top:12px;color:#416188}
+.jbs-list textarea{width:100%;height:75px;margin-block:8px}
+.phrase-panel .vos-breadcrumb :is(.breadcrumb-gang + .breadcrumb-separator,.breadcrumb-hour,.equipment-control){display:none!important}
+.vos-sheet .sheet-value[data-field=CRANE] select{width:100%;height:100%;padding:0 2px;cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;text-align:center}
+.vos-sheet .sheet-value[data-field=CRANE] option{background:white;color:#202b51}
+.vos-sheet .sheet-label[data-field=HORA] select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.vos-sheet .sheet-label[data-field=HORA] span{font-weight:bold;color:var(--vos)}
+.vos-sheet :is(.sheet-value,.sheet-label):focus-within{outline:2px solid #157347;outline-offset:-2px}
+:root{--vos:#2f2d79;--vos-dark:#1e2056;--paper:#dcf4fc;--rule:#bad5e3;--nav-ink:#1c204b}
+body{background:#f0f3f9;color:#1c2a48}
+body>header,#main-sidebar{background:var(--nav-ink)}
+body>header{border-bottom:1px solid #41466e}
+#main-sidebar{background:#191d43}
+#main-sidebar nav .nav-item.active{background:#373b75;border-color:#9edcec}
+#main-sidebar nav .nav-item:hover,#other-tools summary:hover{background:#2a305e}
+#sidebar-context{border-color:#393e68}
+#sidebar-context .sidebar-ship{background:#20264e;border-color:#343e6a}
+#sidebar-context .sidebar-ship.selected{background:#2a3464;box-shadow:inset 3px 0 #99dff2;border-color:#73b9d8}
+#sidebar-context .sidebar-gangs button:not([aria-current]){background:#1c224a;border-color:#404975}
+#global-context-controls :is(#global-ship-select,#phrase-date),#global-context-controls #phrase-shifts button:not([aria-pressed=true]){background:#2c335f;border-color:#535d8a}
+#global-context-controls #phrase-shifts button[aria-pressed=true]{color:#242658}
+@media(min-width:801px){
+  body[data-view=phrases] main{padding:12px 16px 24px!important}
+}
+main .phrase-panel{border:1px solid #d6dcea;padding:0 14px 15px;border-radius:9px}
+.phrase-panel .vos-breadcrumb{border-radius:7px 7px 0 0;margin:0 -14px 0;background:#fff;padding:8px 14px;min-height:51px}
+.phrase-panel .breadcrumb-ship{color:#212457;font-weight:720}
+.phrase-panel .breadcrumb-gang{font-size:16px;border-radius:5px}
+.phrase-panel .equipment-chip{font-size:15px;letter-spacing:.2px}
+.phrase-panel .phrase-schedule{padding:0;margin:10px 0 0;gap:7px 14px;border:0}
+.phrase-schedule #terno-selector{width:auto;min-width:0;gap:4px;max-width:100%}
+.phrase-schedule #terno-selector:before{display:none}
+.phrase-schedule #terno-selector button{min-height:32px;padding:6px 13px;border-radius:6px 6px 0 0;border:1px solid #d3d9ea;border-bottom:3px solid var(--tone);background:#f3f5fa;color:#434f70;font-size:12px;font-weight:650}
+.phrase-schedule #terno-selector button[aria-pressed=true]{color:#fff;background:var(--tone);border-color:var(--tone)}
+.phrase-schedule #terno-selector button:hover{box-shadow:inset 0 -3px #0001}
+.phrase-schedule>.av-quiet{min-height:26px;padding:4px 9px;font-size:12px}
+.phrase-panel .excel-panel{margin:0;padding:0;border:0;overflow:visible}
+.phrase-panel .excel-content{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;min-width:0}
+.phrase-panel .excel-content>h3{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.phrase-panel .excel-content .xl-tracking{grid-area:2/2;margin:0;justify-content:end;gap:6px 12px}
+.phrase-panel .excel-panel .excel-content .pa-balance{grid-area:2/1;margin:0}
+.sheet-scroll{overflow:auto;max-width:100%;border:1px solid #b5c7da;border-top:0;border-radius:0 6px 4px 4px;scrollbar-width:thin;scrollbar-color:#a3b2cc #f2f5f9;scroll-padding-left:138px}
+.excel-panel .excel-blocks.vos-sheet{
+  display:grid;grid-template-columns:68px 70px repeat(19,minmax(0,1fr)) 57px;
+  --row-height:32px;--focus-height:42px;
+  --row-tint:color-mix(in srgb,var(--accent) 10%,white);
+  --row-ink:color-mix(in srgb,var(--accent) 65%,#10152e);
+  grid-template-rows:37px 50px var(--hour-tracks) 33px;
+  min-width:1050px;gap:0;isolation:isolate;background:white;
+  font:12px/1.2 Arial,sans-serif;font-variant-numeric:tabular-nums;
+}
+.vos-sheet .excel-block,.vos-sheet .excel-scroll{display:contents}
+.vos-sheet .sheet-band,.vos-sheet .excel-block .excel-block-heading{
+  display:flex;align-items:center;justify-content:space-between;grid-row:1;
+  font:600 13px "Segoe UI",Arial,sans-serif;background:var(--vos);color:white;
+  min-height:0;min-width:0;padding:4px 9px 4px 13px;border:0;gap:6px;
+}
+.vos-sheet .sheet-band{grid-column:1/3;position:sticky;left:0;z-index:4;justify-content:center}
+.vos-sheet .excel-block:first-of-type .excel-block-heading{grid-column:3/10;border-left:2px solid white}
+.vos-sheet .excel-block:last-of-type .excel-block-heading{grid-column:10/23;border-left:4px solid white}
+.vos-sheet .excel-block-heading h4{color:white;font:inherit}
+.vos-sheet .excel-block .excel-block-heading button[data-copy-block]{font-size:12px;background:#ffffff15;color:#fff;border:1px solid #ffffff70;padding:4px 9px;min-height:26px;border-radius:5px;gap:5px}
+.vos-sheet .excel-block .excel-block-heading button[data-copy-block]:hover{background:#ffffff35}
+.vos-sheet .excel-block .excel-block-heading button[data-copy-block].copy-success{background:#cff8ea;color:#0b5b44}
+.vos-sheet .sheet-label,.vos-sheet .sheet-value,.vos-sheet .sheet-sum{
+  display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;
+  box-sizing:border-box;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);
+}
+.vos-sheet .sheet-label{grid-row:2;flex-direction:column;padding:4px 1px;background:#fcfdff;gap:2px;justify-content:start}
+.vos-sheet .sheet-label strong{color:#1c2851;font-size:11px}
+.vos-sheet .sheet-label.editing{background:#e1f5e8;box-shadow:inset 0 -2px #157347}
+.vos-sheet .sheet-label span{color:#52678a;font:10px/1.17 Arial,sans-serif;letter-spacing:0;max-width:100%;overflow-wrap:normal}
+.vos-sheet .sheet-label:is([data-field=HCT],[data-field=CMO],[data-field=HSC],[data-field=CBR],[data-field=WCH],[data-field=WCY],[data-field=WCB],[data-field=UNS],[data-field=WR],[data-field=OTH]) strong{color:#bd303a}
+.vos-sheet .sheet-label:is([data-field=HLT],[data-field=SFT],[data-field=WTH],[data-field=JDL]) strong{color:#09744b}
+.vos-sheet .sheet-value{background:var(--paper);color:#202b51;cursor:pointer;font-size:12px;border-style:none dotted dotted none;border-color:#a8c8d8}
+.vos-sheet .sheet-value[hidden]{display:none}
+.vos-sheet .sheet-value:hover{background:#c2eafa;outline:2px solid #557fbc;outline-offset:-2px}
+.vos-sheet .sheet-value.is-issue{color:#a14222;background:#fff2e0;box-shadow:inset 0 0 0 1px #e3a24b}
+.vos-sheet [data-field=TOTAL]{background:#f1f4fb;font-weight:bold;color:#272d64;border-right:0;border-left:1px solid #bed1df}
+.vos-sheet [data-field=CMO]{border-left:3px solid white}
+.vos-sheet .sheet-label[data-field=HORA],.vos-sheet #phrase-hours{position:sticky;left:0;z-index:3}
+.vos-sheet [data-field=CRANE]{position:sticky;left:68px;z-index:3;border-right:2px solid #b4cadf}
+.vos-sheet .sheet-value[data-field=CRANE]{font-weight:600;font-size:11px;background:#e6f7fc}
+.vos-sheet .sheet-value:not(.is-active,.is-issue,:hover){color:#556a80;background:#edf7fb}
+.vos-sheet .sheet-value.is-active{color:var(--row-ink);background:var(--row-tint);font-weight:700;font-size:13px;box-shadow:inset 0 2px var(--accent),inset 0 -2px var(--accent)}
+.vos-sheet .sheet-value.is-active[data-field=CRANE]{font-size:12px}
+.vos-sheet #phrase-hours{grid-area:3/1/9/2;display:grid;grid-template-columns:100%;grid-template-rows:var(--hour-tracks);align-items:stretch;width:auto;min-width:0;gap:0;padding:0;margin:0;background:white}
+.vos-sheet #phrase-hours:before,.vos-sheet #phrase-hours .hour-state{display:none}
+.vos-sheet #phrase-hours button{margin:0;display:grid;place-content:center;padding:0;font:600 12px Arial,sans-serif;color:#21345b;min-width:0;min-height:0;width:100%;height:auto;border-radius:0;border:0;border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);background:#f5faff}
+.vos-sheet #phrase-hours button:hover{background:#d0ebff}
+.vos-sheet #phrase-hours button[aria-pressed=false]{color:#556a80}
+.vos-sheet #phrase-hours button[aria-pressed=true]{position:relative;padding-left:9px;color:white;background:color-mix(in srgb,var(--accent) 81%,#10152e);font-size:13px;font-weight:700}
+.vos-sheet #phrase-hours button[aria-pressed=true]::before{content:"";position:absolute;left:5px;top:50%;transform:translateY(-50%);border-block:5px solid transparent;border-left:6px solid white}
+.vos-sheet #phrase-hours button.hour-filled[aria-pressed=true]:after{box-shadow:0 0 0 1px white}
+@media(prefers-reduced-motion:no-preference){
+  .excel-panel .excel-blocks.vos-sheet,.vos-sheet #phrase-hours{transition:grid-template-rows .16s ease-out}
+  .vos-sheet #phrase-hours button,.vos-sheet .sheet-value{transition:background-color .16s,color .16s}
+}
+.vos-sheet #phrase-hours button.hour-filled:after{top:5px;right:4px;background:#14855b}
+.vos-sheet #phrase-hours button[data-state=review]:after{background:#e89524}
+.vos-sheet .sheet-sum{grid-row:9;font-weight:700;color:#20255c;background:#e9edf8;border-top:2px solid #6a71a3;border-bottom:none}
+.vos-sheet .sheet-sum[data-field=HORA]{position:sticky;left:0;z-index:3}
+.phrase-panel .excel-content .vos-sheet .excel-block .excel-cells[data-block]{display:grid;grid-row:var(--active-row);grid-template-columns:repeat(7,minmax(0,1fr));gap:0;min-width:0;min-height:0;margin:0;padding:0;background:#fff;grid-column:3/10}
+.phrase-panel .excel-content .vos-sheet .excel-block .excel-cells[data-block=stops]{grid-column:10/22;grid-template-columns:repeat(12,minmax(0,1fr))}
+.vos-sheet .excel-block .excel-cells label{position:relative;display:grid;align-items:stretch;min-width:0;min-height:0;margin:0;padding:0;font-size:0;background:#fff;border:0;border-radius:0;border-block:2px solid var(--accent);border-right:1px solid #adbbd9;line-height:0}
+.vos-sheet .excel-cells[data-block=stops] label:first-child{border-left:3px solid #b8c7dc}
+.vos-sheet .excel-block .excel-cells .excel-description{display:none}
+.vos-sheet .excel-block .excel-cells input{position:absolute;inset:0;box-sizing:border-box;display:block;font:600 12px Arial,sans-serif;min-width:0;min-height:0;line-height:1.2;height:100%;width:100%;padding:0 1px;margin:0;border:0;border-radius:0;text-align:center;background:white;color:#23355e;scroll-margin-block:140px}
+.vos-sheet .excel-block .excel-cells input{font-size:13px;font-weight:700;background:var(--row-tint);color:var(--row-ink)}
+.vos-sheet .excel-block .excel-cells input::placeholder{color:#7689a1;font-weight:400}
+.vos-sheet .excel-block .excel-cells input.sheet-missing{box-shadow:inset 0 0 0 1px #e3a24b;background:#fff2e0}
+.vos-sheet .excel-block .excel-cells input:focus{background:#fffbe2;box-shadow:inset 0 0 0 2px #157347;outline:none}
+.vos-sheet .excel-block .excel-cells input.needs-phrase{box-shadow:inset 0 0 0 2px #ba4235;background:#fff0eb}
+.vos-sheet .excel-block .excel-cells :is(.excel-review-target,.excel-cell-flash input){background:#fff4a6;box-shadow:inset 0 0 0 2px #dbab17}
+.vos-sheet .excel-block .excel-reset{position:absolute;bottom:-3px;right:-2px;z-index:2;height:12px;padding:0 1px;line-height:10px;font-size:10px}
+.vos-sheet .excel-block .excel-reset:not(:focus){pointer-events:none}
+.vos-sheet .excel-block label:hover .excel-reset{pointer-events:auto}
+.sheet-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;order:4}
+.sheet-actions .excel-recalculate{margin:0;padding:0}
+.sheet-hint{color:#63718c;font-size:11px}
+.sheet-remarks{display:flex;align-items:center;gap:12px;margin:10px 0 8px;padding:5px 10px 5px 12px;background:var(--vos);color:white;border-radius:5px 5px 0 0;font-size:13px}
+.sheet-remarks span{font-size:12px;font-weight:600;margin-left:auto}
+.phrase-panel .sheet-remarks #phrase-copy{border-radius:5px;border:1px solid #ffffff80;background:#ffffff19;color:white;font-size:12px;min-height:27px;padding:4px 12px}
+.phrase-panel .sheet-remarks #phrase-copy:not(:disabled):hover{background:#ffffff38}
+.phrase-panel #phrase-result{background:#f2fbff;border-radius:4px}
+.phrase-panel .phrase-highlight{background:#f2fbff}
+.phrase-panel .phrase-editor:has(mark) #phrase-result{background:transparent}
+.phrase-panel #phrase-buttons button:not(.phrase-used):not([data-code=SFT],[data-code=WTH],[data-code=JDL]){background:#f6fbfe;border-color:#c2dbe9}
+.phrase-panel #phrase-buttons button:hover{outline:1px solid var(--accent)}
+
+/* Mesma leitura por linha nas telas de entrada e conferência. */
+#ships-view #ship-add,#ships-view .fleet-auto,#automatic-view button.af-primary,#overview-view button.ov-action,.pa-tools .pa-primary{background:var(--vos);border-color:var(--vos);color:white}
+#ships-view :is(#ship-add,.fleet-auto):hover,#automatic-view button.af-primary:hover,#overview-view button.ov-action:hover{background:var(--vos-dark)}
+#ship-cards .ship-card{border-radius:9px;border-color:#ced6e7}
+#ship-cards .ship-body .terno-progress button:not(.filled,[data-state=review]){background:var(--paper);color:#2b4969;border-color:#c5dfec}
+#ship-cards .ship-body .terno-progress button:hover{box-shadow:inset 0 0 0 2px var(--tone)}
+#ship-cards .ship-body .terno-progress button{border-radius:4px;min-height:42px}
+#ship-cards .ship-body .gang-row>button[data-gang]{color:var(--vos);border-color:#bfc6df;background:#f7f8ff}
+#ship-cards .ship-body .gang-row>button[data-gang]:hover{background:#e4e7fb}
+#automatic-view .af-row.af-labels,#overview-view .ov-labels{background:var(--vos);color:#fff;font-weight:600;border-radius:5px 5px 0 0}
+#automatic-view .af-row.af-labels{position:sticky;top:var(--nav);z-index:2;padding-block:7px}
+#automatic-view .af-labels span{color:white;font-size:12px}
+#automatic-view .af-day{color:var(--vos);background:var(--paper)}
+#automatic-view .af-row:not(.af-labels):hover{background:#f5fbff}
+@media(min-width:1131px){
+  #ship-cards .ship-body .ship-gangs{display:grid;grid-template-columns:minmax(115px,.8fr) 122px minmax(330px,4fr) 100px;gap:16px;background:var(--vos);border-radius:5px 5px 0 0;color:white;letter-spacing:0;text-transform:none;font:600 13px "Segoe UI",sans-serif;text-align:center;padding:8px 0}
+  #ship-cards .ship-body .ship-gangs span:first-child{text-align:left;padding-left:13px}
+  #ship-cards .ship-body .gang-row{padding-block:10px}
+}
+@media(max-width:1480px){
+  .vos-sheet .sheet-label span{font-size:9px}
+  .vos-sheet .excel-block .excel-block-heading{font-size:12px;padding-inline:8px}
+  .vos-sheet .excel-block .excel-block-heading button[data-copy-block]{padding-inline:6px}
+  .phrase-panel #phrase-buttons{grid-template-columns:repeat(auto-fit,minmax(63px,1fr))}
+  .phrase-panel #phrase-buttons button small{overflow-wrap:normal}
+}
+@media(min-width:1200px) and (max-width:1399px){
+  body[data-view=phrases] main{padding-inline:9px!important}
+  .excel-panel .excel-blocks.vos-sheet{min-width:1000px;grid-template-columns:68px 70px repeat(19,minmax(0,1fr)) 49px}
+  .vos-sheet .excel-block .excel-block-heading{padding-inline:6px;gap:3px}
+  .vos-sheet .excel-block .excel-block-heading button[data-copy-block]{font-size:11px;padding-inline:5px}
+  .vos-sheet .sheet-label span{letter-spacing:-.18px}
+  .phrase-panel #phrase-buttons{grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:4px}
+}
+@media(max-height:810px) and (min-width:900px){
+  .excel-panel .excel-blocks.vos-sheet{--row-height:28px;--focus-height:37px;grid-template-rows:35px 46px var(--hour-tracks) 29px}
+  .phrase-panel .vos-breadcrumb{padding-block:5px;min-height:45px}
+  .phrase-panel .phrase-schedule{margin-top:5px}
+  .phrase-panel #phrase-result{min-height:78px;height:11vh}
+  .phrase-panel .pa-tools,.phrase-panel #phrase-buttons{margin-block:6px}
+}
+@media(max-width:1199px){
+  .phrase-panel .excel-panel .excel-content{grid-template-columns:minmax(0,1fr)}
+  .phrase-panel .excel-content .xl-tracking{grid-area:auto;order:2;justify-content:start}
+  .phrase-panel .excel-panel .excel-content .pa-balance{grid-area:auto;order:1}
+  .sheet-hint{display:none}
+  .sheet-actions{justify-content:flex-end}
+}
+@media(max-width:1199px){
+  .sheet-copy-bar{display:flex;gap:6px;padding:6px 0}
+  .sheet-copy-bar button[data-copy-block]{display:flex;align-items:center;justify-content:center;flex:1;gap:5px;color:var(--vos);background:#f5f7ff;border:1px solid #c7cee7;border-radius:5px;font-size:12px;padding:7px 2px;min-width:0}
+  .sheet-copy-bar button.copy-success{background:#d6f5e6;color:#125a48}
+  .sheet-copy-bar svg{width:14px;height:14px}
+  .vos-sheet .excel-block .excel-block-heading{flex-wrap:nowrap}
+}
+@media(max-width:800px){
+  main .phrase-panel{padding-inline:7px}
+  .phrase-panel .vos-breadcrumb{margin-inline:-7px;padding-inline:8px;gap:6px}
+  .sheet-remarks{gap:6px;flex-wrap:wrap;justify-content:space-between}
+  .sheet-remarks span{font-size:11px}
+  .phrase-panel #phrase-buttons{grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
+  .vos-sheet .excel-block .excel-reset:not(:focus){visibility:hidden}
+  .vos-sheet .excel-block label:focus-within .excel-reset{visibility:visible;pointer-events:auto}
+}
+@media(max-width:540px){
+  .sheet-remarks span{display:none}
+  .phrase-panel .breadcrumb-ship{font-size:16px}
+  .phrase-panel .breadcrumb-gang,.phrase-panel .equipment-chip{font-size:13px}
+  .phrase-schedule #terno-selector button{padding-inline:7px}
+}

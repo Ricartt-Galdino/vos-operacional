@@ -68,6 +68,96 @@
     if(list.some(n=>!/^\d{1,3}$/.test(n)))throw Error('Use bays de até 3 dígitos, separadas por vírgula.');
     return [...new Set(list.map(n=>String(Number(n))))];
   }
+  function positionInputs(grid,p,active){
+    const fields={};
+    for(const name of excel.equipmentOptions.filter(Boolean)){
+      const el=input(p.positions?.[name]??'','Bay');
+      el.inputMode='numeric';el.maxLength=3;el.dataset.initialBay=name;
+      const label=field(eq(name),el);
+      if(name===active)label.classList.add('av-current-crane');
+      fields[name]=el;grid.append(label);
+    }
+    return ()=>{
+      const positions={};
+      for(const [name,el] of Object.entries(fields)){
+        const value=el.value.trim();
+        if(!value)continue;
+        if(!/^\d{1,3}$/.test(value)){
+          el.focus();throw Error('Confira a bay de '+eq(name)+'.');
+        }
+        positions[name]=String(+value);
+      }
+      return positions;
+    };
+  }
+  engine.openInitialBays=(ship,active)=>{
+    const p=engine.prefs(ship.id);
+    openForm('Bay inicial por equipamento',ship.name,'Salvar posições',body=>{
+      body.append(tag('div','av-start-info','Informe onde cada guindaste começou neste navio, antes do primeiro movimento. Deixe em branco se não souber.'));
+      const grid=tag('div','av-form-grid');grid.style.setProperty('--columns',5);
+      const readPositions=positionInputs(grid,p,active);
+      body.append(grid,tag('small','','A posição inicial vale para todos os ternos e escalas deste navio. Não gera translado, tempo nem lançamento no Excel.'));
+      return ()=>{
+        const latest=engine.prefs(ship.id);
+        if(JSON.stringify(latest.positions)!==JSON.stringify(p.positions))throw Error('As posições foram alteradas em outra aba. Feche e abra novamente.');
+        return {id:ship.id,next:{...latest,positions:readPositions()}};
+      };
+    });
+    (dialog.querySelector('.av-current-crane input')||dialog.querySelector('[data-initial-bay]')).select();
+  };
+  engine.openBayGroups=(id,raw)=>{
+    const original=engine.prefs(id).bayGroups;
+    openForm('Agrupar bays',shipById(id)?.name||'Navio selecionado','Salvar agrupamento',body=>{
+      const mode=select([['standard','Agrupar por bay de 40 pés'],['raw','Manter posições N4 separadas']],original?.separate?'raw':'standard');
+      mode.id='bay-mode';
+      const rows=tag('div','av-group-rows'),preview=tag('div','av-group-preview');
+      const explain=tag('small','','Exemplo: 37, 38 e 39 ficam na bay 38. Para deixar uma posição isolada, repita o número nos dois campos.');
+      const add=(source='',target='')=>{
+        const line=tag('div','av-group-line'),a=input(source,'Ex. 39'),b=input(target,'Ex. 40');
+        for(const node of [a,b]){node.maxLength=3;node.inputMode='numeric';}
+        const remove=button('×','av-close',()=>{line.remove();update();});
+        remove.setAttribute('aria-label','Remover exceção');
+        line.append(field('Posição N4',a),field('Bay operacional',b),remove);
+        rows.append(line);
+        return a;
+      };
+      function read(){
+        const overrides={},config={separate:mode.value==='raw',overrides};
+        for(const row of rows.children){
+          const [a,b]=[...row.querySelectorAll('input')].map(n=>n.value.trim());
+          if(!a&&!b)continue;
+          if(![a,b].every(v=>/^\d{1,3}$/.test(v)))throw Error('Preencha as duas bays de cada exceção.');
+          if(Object.hasOwn(overrides,+a))throw Error('Posição N4 repetida · '+a);
+          overrides[+a]=String(+b);
+        }
+        const resolve=engine.bayFor(id,config);
+        for(const target of Object.values(overrides))if(resolve(target)!==target)
+          throw Error('A bay '+target+' já pertence à bay '+resolve(target)+'. Para usá-la como destino, inclua também '+target+' → '+target+'.');
+        return config;
+      }
+      function update(){
+        preview.replaceChildren();
+        try{
+          const config=read(),resolve=engine.bayFor(id,config);
+          const grouped=window.vosPlan.groupBays(raw,resolve);
+          for(const bay of Object.keys(grouped).sort((a,b)=>a-b)){
+            const b=grouped[bay];
+            preview.append(split(tag('strong','','Bay '+bay),tag('span','','N4 · '+b.sources.join(' / ')),tag('span','','Carga '+b.LOAD+' · Descarga '+b.DISCH)));
+          }
+          if(!preview.children.length)preview.append(tag('small','','O agrupamento vale também para lançamentos sem CPD.'));
+        }catch(e){preview.append(tag('small','av-error',e.message));}
+      }
+      body.append(field('Regra deste navio',mode),explain,rows,button('+ Adicionar exceção','av-quiet',()=>add().focus()),
+        heading('Prévia do planejamento','O VOS recalcula as posições e os saldos de tampas em todas as escalas. As frases e os dados originais são preservados.'),preview);
+      for(const [a,b] of Object.entries(original?.overrides||{}))add(a,b);
+      body.oninput=update;mode.onchange=update;update();
+      return ()=>{
+        const latest=engine.prefs(id);
+        if(JSON.stringify(latest.bayGroups)!==JSON.stringify(original))throw Error('Agrupamento alterado em outra aba. Abra novamente.');
+        return {id,next:{...latest,bayGroups:read()}};
+      };
+    });
+  };
   function settings(ship){
     const p=engine.prefs(ship.id),period=engine.shiftKey(schedule()),hours=hourLabels();
     openForm('Critérios da análise',ship.name+' · '+engine.dateLabel(engine.stamp({...schedule(),hour:0}))+' · '+hours[0][1]+' a '+hours[5][1],'Salvar critérios',body=>{
@@ -92,11 +182,7 @@
       }
       check('historyComplete','Saldo inicial e histórico de tampas completos',p.historyComplete);
       body.append(heading('Bay inicial por equipamento','Deixe em branco se a posição inicial for desconhecida.'));
-      const positions={},cranes=grid(5);
-      for(const name of excel.equipmentOptions.filter(Boolean)){
-        const el=input(p.positions?.[name]??'','Bay');el.inputMode='numeric';el.maxLength=3;
-        positions[name]=el;cranes.append(field(eq(name),el));
-      }
+      const readPositions=positionInputs(grid(5),p);
       body.append(heading('Produtividade e ocorrências','Critérios para este navio. Limites em branco desativam o alerta de alta produção.'));
       const maxSTS=input(p.max?.STS||'','Opcional','number'),maxMHC=input(p.max?.MHC||'','Opcional','number');
       grid().append(field('STS · movimentos por hora',maxSTS),field('MHC · movimentos por hora',maxMHC));
@@ -124,11 +210,7 @@
           if(!m||Object.hasOwn(next.initial,+m[1]))throw Error('Informe cada bay uma vez. Exemplo 18=2, 24=1.');
           next.initial[+m[1]]=+m[2];
         }
-        for(const [name,el] of Object.entries(positions)){
-          if(!el.value.trim())continue;
-          if(!/^\d{1,3}$/.test(el.value.trim()))throw Error('Confira a bay de '+eq(name)+'.');
-          next.positions[name]=String(+el.value);
-        }
+        next.positions=readPositions();
         return {id:ship.id,next};
       };
     });
@@ -140,7 +222,7 @@
     openForm('Bays e intervalos',ctx.name+' · '+keyName(r)+' · '+eq(ctx.equipment),'Salvar nesta hora',body=>{
       body.append(heading('Bays trabalhadas','Opcional. Inclua as bays de carga e descarga desta hora. As frases HCT, HLT e GBM também informam a posição.'));
       const bays=input(extra.bays?.join(', '),'Ex. 18, 30');bays.id='av-bays';body.append(field('Bays',bays));
-      body.append(heading('Intervalos de parada','Minutos dentro da hora. Use 0 para o início e 60 para o fim. Divida uma parada que atravesse duas horas. Estes dados só entram na análise.'));
+      body.append(heading('Intervalos de parada','Use 0 para o início e 60 para o fim. Ajustes aqui entram só na análise. Para distribuir minutos e frases entre horas ou ternos, use Registrar intervalo no preenchimento.'));
       const rows=tag('div','av-intervals');body.append(rows);
       function add(item={}){
         const line=tag('div','av-interval');

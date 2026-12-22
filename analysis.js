@@ -28,6 +28,15 @@
   };
   const keyOf=r=>JSON.stringify([r.id,r.gang,r.date,r.shift,r.hour]);
   const numberBay=s=>String(Number(s));
+  // Posições de 20 pés ladeiam a referência de 40 pés. A regra pode variar
+  // por navio. Convertemos na leitura, sem alterar o CPD ou os registros.
+  const bayFor=(id,config=prefs(id).bayGroups)=>value=>{
+    if(!/^\d{1,3}$/.test(value))return value;
+    const n=Number(value);
+    if(config?.overrides?.[n]!=null)return String(config.overrides[n]);
+    if(config?.separate||n%2===0)return String(n);
+    return String(n%4===1?n+1:n-1);
+  };
   const bayList=text=>[...text.matchAll(/\bbay\s*(\d{1,3})\b/gi)].map(m=>numberBay(m[1]));
   const normalized=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
   const sum=(rows,fn)=>rows.reduce((a,r)=>a+fn(r),0);
@@ -53,7 +62,7 @@
   // Each gang has a separate work window for each six-hour shift.
   function collect(ships,ship,schedule,options,final,preview){
     const start=stamp({...schedule,hour:0}),end=start+6*hourMs;
-    const texts=api.texts(), manual=read('vos-valores-excel-v1'), entries=new Map();
+    const texts=api.texts(), manual=read('vos-valores-excel-v1'), entries=new Map(),events=read('vos-n4-moves-v1');
     const active=new Map(ships.map(s=>[s.id,s]));
     active.set(ship.id,ship);
     if(preview)for(const [key,row] of preview){texts[key]=row.text;manual[key]=row.values;}
@@ -107,13 +116,17 @@
       const moves=(row.values.LOAD||0)+(row.values.DISCH||0);
       const record={...r,key,time,text,total,row,extra,data,lines,moves,equipment:row.equipment,owner:owner.name,
         current:time>=start,work:options.windows?.[shiftKey(r)]?.[r.gang],places:new Set(extra.bays||[]),routes:[],boxes:[]};
-      record.fingerprint=signature([key,text,row.values,row.minutes,row.invalid,row.manual,row.automatic,row.equipment,extra,record.work]);
+      record.n4=events[key]||[];
+      const fingerprint=[key,text,row.values,row.minutes,row.invalid,row.manual,row.automatic,row.equipment,extra,record.work];
+      if(record.n4.length)fingerprint.push(record.n4);
+      record.fingerprint=signature(fingerprint);
       rows.push(record);
     }
     return {all:rows.sort((a,b)=>a.time-b.time||a.gang-b.gang),later};
   }
   function analyze(ship,schedule,final=false,preview,through=Infinity){
     const options=prefs(ship.id),ships=fleet(),batch=collect(ships,ship,schedule,options,final,preview);
+    const operational=bayFor(ship.id),allowed=new Set(options.allowed?.map(operational));
     const all=batch.all.filter(r=>r.time<=through),later=batch.later;
     const records=all.filter(r=>r.id===ship.id),current=records.filter(r=>r.current);
     const now=stamp(api.brasiliaSchedule()),issues=[],seen=new Set();
@@ -121,7 +134,9 @@
     const overview={places:{},yards:new Map(),gear:{},changes:[],productivity:[],shared:[],missingBoxes:0};
     const prior=records.filter(r=>!r.current&&r.data);
     const signatureOf=rows=>signature(rows.map(r=>r.fingerprint));
-    const settingsSignature=signature([options.initial,options.positions,options.historyComplete,options.max,options.allowed,options.requireHsc,options.discount,options.details,options.commonWeather,options.gear]);
+    const criteria=[options.initial,options.positions,options.historyComplete,options.max,options.allowed,options.requireHsc,options.discount,options.details,options.commonWeather,options.gear];
+    if(options.bayGroups?.separate||Object.keys(options.bayGroups?.overrides||{}).length)criteria.push(options.bayGroups);
+    const settingsSignature=signature(criteria);
     function flag(r,level,rule,message,code='',field='',links=[],carry=false){
       if(!r||(!final&&!r.current&&!carry))return;
       const refs=[...new Set([r,...links])];
@@ -142,7 +157,7 @@
       for(const [code,min] of Object.entries(minutes)){
         if(min>60)problem('duration',code+' tem '+min+' minutos em uma hora.',code,code);
         if(!min&&total.codes[code])warn('zero',code+' com tempo zerado. Confira a duração.',code,code);
-        if(automatic[code]&&excel.format(min)!==automatic[code]&&min)warn('manual',code+' ajustado para '+excel.format(min)+' · cálculo salvo de '+automatic[code]+'.',code,code);
+        if(automatic[code]&&excel.format(min)!==automatic[code]&&min&&!r.extra.intervals?.some(i=>i.code===code))warn('manual',code+' ajustado para '+excel.format(min)+' · cálculo salvo de '+automatic[code]+'.',code,code);
       }
       for(const [field,code] of [['HCM','HCT'],['HLL','HLT'],['GBM','GBM']]){
         if(!row.invalid.includes(field)&&(values[field]||0)!==(automatic[field]||0))
@@ -156,6 +171,9 @@
       if(r.data&&r.time>now)warn('future','Há lançamentos em um horário futuro de Brasília.');
       if(r.work&&r.data&&(r.hour<r.work.start||r.hour>r.work.end))warn('outside','Registro fora do período informado para o terno.');
       if(total.casaria&&equipment.startsWith('MHC'))warn('casaria','Passagem de casaria registrada com '+equipment+'.','CMO');
+      r.places=new Set([...r.places].map(operational));
+      total.openBays=total.openBays.map(operational);
+      total.closedBays=total.closedBays.map(operational);
       const heavy={LOAD:0,DISCH:0};
       for(const {code,body,line} of lines){
         if(!code)continue;
@@ -164,17 +182,17 @@
         const norm=normalized(line);
         if(mistakes.has(norm))warn('duplicate','Frase repetida em '+code+'. Confira a quantidade.',code);
         mistakes.add(norm);
-        const places=bayList(body);
+        const places=bayList(body).map(operational);
         if(code==='HCT'){
           const events=api.parseHatchMovements(line);
           if(!events.length||events.some(e=>!e.bay))problem('hatch-info','HCT sem ação, quantidade ou bay identificável.','HCT');
-          for(const e of events)if(e.bay)r.places.add(e.bay);
+          for(const e of events)if(e.bay)r.places.add(operational(e.bay));
         }
         if(code==='CMO'){
           const route=/\bbay\s*(\d{1,3})\s+(?:para|p\/)\s*(?:a\s+)?(?:bay\s*)?(\d{1,3})\b/i.exec(body);
           if(!route)problem('route','CMO sem origem ou destino reconhecido.','CMO');
           else{
-            const from=numberBay(route[1]),to=numberBay(route[2]);
+            const from=operational(route[1]),to=operational(route[2]);
             if(from===to)problem('same-bay','Translado com origem e destino na bay '+from+'.','CMO');
             else r.routes.push({from,to});
           }
@@ -194,7 +212,7 @@
             if(down&&places.length)r.places.add(places[0]);
             const missing=Number(/falta(?:m)?\s+(\d+)\s+box/i.exec(body)?.[1]||0);
             if(/incompleta/i.test(body)&&!missing)problem('gear-missing','Gearbox incompleta sem a quantidade de boxes faltantes.','GBM');
-            r.boxes.push({size:m[3],qty:+m[2],down,missing});
+            r.boxes.push({size:m[3],qty:+m[2],down,missing,bay:places[0]});
           }
         }
         if(code==='HSC'){
@@ -216,10 +234,6 @@
       }
       for(const field of ['LOAD','DISCH'])if(heavy[field]>(values[field]||0))
         warn('heavy-total',heavy[field]+' em excesso e '+(values[field]||0)+' em '+field+'. Confira o lançamento.','HLT',field);
-      if(options.allowed?.length){
-        for(const bay of new Set([...r.places,...r.routes.flatMap(m=>[m.from,m.to])]))if(!options.allowed.includes(bay))
-          warn('bay-map','Bay '+bay+' fora da lista informada para o navio.');
-      }
       const intervals=r.extra.intervals||[],covered=new Set(),discounted=new Set();
       let overlap=false;
       for(const {code,start,end} of intervals)for(let i=start;i<end;i++){
@@ -234,13 +248,32 @@
       }
       r.discount=discounted.size+sum((options.discount||[]).filter(c=>!intervals.some(i=>i.code===c)),c=>minutes[c]||0);
       const limit=options.max?.[equipment.slice(0,3)];
+      if(r.n4.length){
+        if(r.n4.some(e=>e.eq!==equipment))warn('n4-crane','Equipamento diferente do arquivo N4. Confira o terno.','','equipment');
+        else for(const e of r.n4)if(e.bay)r.places.add(operational(e.bay));
+        for(const field of ['LOAD','DISCH'])if(r.n4.filter(e=>e.code===field).length!==(values[field]||0))
+          warn('n4-count',field+' diverge dos movimentos importados do N4.','',field);
+      }
+      if(allowed.size){
+        for(const bay of new Set([...r.places,...r.routes.flatMap(m=>[m.from,m.to])]))if(!allowed.has(bay))
+          warn('bay-map','Bay '+bay+' fora da lista informada para o navio.');
+      }
       if(limit&&moves>limit*(1-Math.min(60,r.discount)/60))warn('productivity',moves+' movimentos acima da referência de '+limit+' por hora para '+equipment+'.');
     }
     for(const r of records)if(r.data)inspect(r);
 
-    const hatch=api.hatchBalances(records,options.initial);
+    const hatch=api.hatchBalances(records,options.initial,operational);
     overview.hatch=hatch;
     const activeRecords=records.filter(r=>r.data);
+    const opened=new Map(hatch.bays.map(b=>[b.bay,b.initial||0]));
+    for(const [,batch] of groupBy(activeRecords,r=>r.time)){
+      const events=batch.flatMap(r=>r.lines.filter(l=>l.code==='HCT').flatMap(l=>api.parseHatchMovements(l.line))).map(e=>({...e,bay:operational(e.bay)}));
+      for(const e of events)if(e.bay&&e.action==='opened')opened.set(e.bay,(opened.get(e.bay)||0)+e.quantity);
+      for(const r of batch)for(const bay of new Set(r.n4.filter(e=>e.eq===r.equipment&&e.bay&&e.tier>=2&&e.tier<80).map(e=>operational(e.bay)))){
+        if(!opened.get(bay))flag(r,'warn','n4-hold','N4 · porão na bay '+bay+' sem abertura registrada nessa bay. Confira bays vizinhas e saldo inicial.','HCT');
+      }
+      for(const e of events)if(e.bay&&e.action==='closed')opened.set(e.bay,Math.max(0,(opened.get(e.bay)||0)-e.quantity));
+    }
     for(const {bay,closed,available,time} of hatch.shortages){
       const involved=activeRecords.filter(r=>r.time===time&&r.total.closedBays.includes(bay));
       const history=activeRecords.filter(r=>r.time<time&&r.places.has(bay)&&r.total.codes.HCT);
@@ -275,14 +308,19 @@
     }
     // Process positions by crane, not gang. A bay used during a shift may be
     // either endpoint of a recorded move. Phrase grouping is not a clock.
-    const positions=new Map(Object.entries(options.positions||{}).map(([eq,bay])=>[eq,{bay}]));
-    const lastKnown=new Map(positions),uncertain=new Set();
+    const positions=new Map(Object.entries(options.positions||{}).map(([eq,bay])=>[eq,{bay:operational(bay)}]));
+    const lastKnown=new Map(positions),uncertain=new Set(),started=new Set();
     overview.uncertain=uncertain;
     for(const [time,rows] of groupBy(all.filter(r=>r.data),r=>r.time)){
       const ours=rows.filter(r=>r.id===ship.id);
       for(const [eq,list] of groupBy(rows.filter(r=>r.equipment),r=>r.equipment)){
         const local=list.filter(r=>r.id===ship.id);
-        if(!local.length){positions.delete(eq);lastKnown.delete(eq);uncertain.delete(eq);continue;}
+        // Trabalho anterior em outro navio não invalida a posição de partida neste navio.
+        if(!local.length){
+          if(started.has(eq)){positions.delete(eq);lastKnown.delete(eq);uncertain.delete(eq);}
+          continue;
+        }
+        started.add(eq);
         if(list.length>1){
           flag(local[0],'warn','crane-share',eq+' aparece em '+list.map(r=>(r.id===ship.id?'':r.owner+' · ')+r.gang+'° terno').join(' e ')+' na mesma hora. Confira a troca.','','equipment',list);
           positions.delete(eq);lastKnown.delete(eq);uncertain.add(eq);continue;
@@ -317,12 +355,12 @@
         const outside=[...used].filter(b=>!reachable.has(b));
         if((reachable.size&&outside.length)||(!reachable.size&&used.size>1)){
           const where=reachable.size?'bay '+[...reachable].join(' / ')+' → '+outside.join(' / '):'bays '+outside.join(' / ');
-          const code=r.lines.find(l=>['HCT','HLT','GBM'].includes(l.code)&&bayList(l.body).some(b=>outside.includes(b)))?.code;
+          const code=r.lines.find(l=>['HCT','HLT','GBM'].includes(l.code)&&bayList(l.body).some(b=>outside.includes(operational(b))))?.code;
           flag(r,'warn','missing-move',eq+' · '+where+'. Possível translado sem CMO.',code||'CMO','',links);
           at=undefined;
         }
         if(at&&(used.size||r.routes.length))positions.set(eq,{bay:at,record:r});
-        else if(used.size||r.routes.length||r.total.moves||r.moves)positions.delete(eq);
+        else if(used.size||r.routes.length||r.total.moves||(r.moves&&last?.record))positions.delete(eq);
         if(used.size||r.total.moves||r.total.codes.HCT||r.total.codes.HLT){
           if(positions.get(eq)?.record===r&&r.total.moves===r.routes.length){
             lastKnown.set(eq,positions.get(eq));uncertain.delete(eq);
@@ -379,7 +417,8 @@
         if(prev&&r.equipment&&prev.equipment&&prev.equipment!==r.equipment&&(r.current||final))
           overview.changes.push({r,from:prev.equipment,to:r.equipment});
         if(prev&&r.time===prev.time+hourMs){
-          if(r.text.trim()&&normalized(prev.text)===normalized(r.text)&&JSON.stringify(prev.row.values)===JSON.stringify(r.row.values)&&JSON.stringify(prev.row.minutes)===JSON.stringify(r.row.minutes))
+          const continued=r.lines.length&&r.lines.every(({code})=>r.extra.intervals?.some(i=>i.code===code&&i.start===0)&&prev.extra.intervals?.some(i=>i.code===code&&i.end===60));
+          if(!continued&&r.text.trim()&&normalized(prev.text)===normalized(r.text)&&JSON.stringify(prev.row.values)===JSON.stringify(r.row.values)&&JSON.stringify(prev.row.minutes)===JSON.stringify(r.row.minutes))
             flag(r,'warn','repeat','Texto e valores idênticos aos da hora anterior. Confira se a ocorrência continuou.','','',[prev]);
           if(r.equipment===prev.equipment&&prev.moves>=10&&r.moves<prev.moves/2&&!r.text.trim()&&!r.row.totalMinutes)
             flag(r,'warn','drop','Produção caiu de '+prev.moves+' para '+r.moves+' sem ocorrência registrada.','','',[prev]);
@@ -400,5 +439,5 @@
     return {current,overview,issues,pending,prior,finalId,options,records,later};
   }
   const throughHour=(ship,schedule)=>analyze(ship,schedule,false,null,stamp(schedule));
-  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,fleet,prefs,save,initialHatches:id=>prefs(id).initial||{}};
+  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,decodeKey:decode,fleet,prefs,save,bayFor,reloadSettings:()=>{settings=read(settingsKey);},initialHatches:id=>prefs(id).initial||{}};
 })();

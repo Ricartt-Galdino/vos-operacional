@@ -152,7 +152,7 @@
     const first=timestamp(c.G7,epoch);
     return {gang,rows,notes,shift:start,date:firstDate(first??reference,start,first!=null?rows[0]?.block:0),fromGang:first!=null};
   }
-  async function read(file){
+  async function read(file,cpd=false){
     const {xml,files}=await archive(file);
     const wb=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels');
     const epoch=Date.parse(/^(1|true)$/i.test(nodes(wb,'workbookPr')[0]?.getAttribute('date1904'))?'1904-01-01T00:00Z':'1899-12-30T00:00Z');
@@ -164,8 +164,55 @@
       const path=target.startsWith('/')?target.slice(1):'xl/'+target;
       if(/^xl\/worksheets\/[\w.-]+\.xml$/.test(path))sheets.set(str(sheet.getAttribute('name')).replace(/\s/g,'').toUpperCase(),path);
     }
-    if(!sheets.has('1STGANG')||!sheets.has('OPERATIONALBREAKDOWN'))fail('Selecione o VOS com as abas OPERATIONAL BREAKDOWN e 1ST GANG.');
+    if(!cpd&&(!sheets.has('1STGANG')||!sheets.has('OPERATIONALBREAKDOWN')))fail('Selecione o VOS com as abas OPERATIONAL BREAKDOWN e 1ST GANG.');
     const strings=files.has('xl/sharedStrings.xml')?nodes(await xml('xl/sharedStrings.xml'),'si').map(rich):[];
+    if(cpd==='moves'){
+      const tables=[];
+      for(const [name,path] of sheets){
+        const rows=[];
+        for(const row of nodes(await xml(path),'row')){
+          const data={};
+          for(const cell of row.children){
+            const col=/^[A-Z]+/.exec(cell.getAttribute('r')||'')?.[0];
+            if(!col)continue;
+            const type=cell.getAttribute('t'),value=nodes(cell,'v')[0]?.textContent;
+            const text=str(type==='s'?strings[value]:type==='inlineStr'?rich(cell):value);
+            if(text)data[col]=text;
+          }
+          if(Object.keys(data).length)rows.push(data);
+        }
+        if(rows.length>1)tables.push({name,rows,epoch});
+      }
+      return tables;
+    }
+    if(cpd){
+      const records=[];
+      for(const path of sheets.values()){
+        let headers;
+        for(const row of nodes(await xml(path),'row')){
+          const cols={};
+          for(const cell of row.children){
+            const col=/^[A-Z]+/.exec(cell.getAttribute('r')||'')?.[0];
+            if(!col)continue;
+            const type=cell.getAttribute('t'),value=nodes(cell,'v')[0]?.textContent;
+            cols[col]=str(type==='s'?strings[value]:type==='inlineStr'?rich(cell):value).toUpperCase();
+          }
+          if(Object.values(cols).includes('CATEGORY')&&Object.values(cols).includes('UNIT NBR')){
+            headers=Object.fromEntries(Object.entries(cols).map(([c,v])=>[v,c]));continue;
+          }
+          if(!headers)continue;
+          const get=k=>cols[headers[k]]||'';
+          const category=get('CATEGORY'),id=get('UNIT NBR').replace(/\s/g,'');
+          if(!id||!['EXPORT','IMPORT'].includes(category))continue;
+          const load=category==='EXPORT',position=get('POSITION');
+          const match=/^V-(.+)-(\d{6,7})$/.exec(position);
+          const visit=get(load?'O/B ACTUAL VISIT':'I/B ACTUAL VISIT')||match?.[1]||'';
+          records.push({id,visit,code:load?'LOAD':'DISCH',slot:match&&match[1]===visit?match[2]:''});
+        }
+      }
+      if(!records.length)fail('Nenhum Export ou Import encontrado. Confira Category e Unit Nbr.');
+      return records;
+    }
     const load=async name=>cells(await xml(sheets.get(name)),strings);
     const {result:c}=await load('OPERATIONALBREAKDOWN');
     const reference=timestamp(c.C14,epoch)??timestamp(c.C13,epoch);
@@ -182,5 +229,113 @@
     if(!groups.length)fail('Nenhum lançamento encontrado. Escolha a planilha preenchida e salva pela equipe.'+(warnings.length?' Confira as fórmulas no Excel.':''));
     return {ship,groups,warnings};
   }
-  window.vosWorkbook={read};
+  async function planning(files){
+    const units=new Map(),visits=new Set();
+    for(const f of files)for(const r of await read(f,true)){
+      if(!r.visit&&files.length>1)fail('Unidade sem viagem identificada. Importe um arquivo por vez.');
+      if(r.visit)visits.add(r.visit);
+      const key=r.code+'/'+r.id;
+      if(!units.has(key))units.set(key,{code:r.code,slots:new Set()});
+      if(r.slot)units.get(key).slots.add(r.slot);
+    }
+    if(visits.size>1)fail('Há viagens diferentes. Selecione arquivos de uma única viagem.');
+    if(files.length>1&&(!visits.size||!units.size))fail('Não foi possível conferir a viagem.');
+    const result={visit:[...visits][0]||'Viagem não informada',LOAD:0,DISCH:0,bays:{},missing:0,conflicts:0};
+    for(const {code,slots} of units.values()){
+      result[code]++;
+      if(slots.size!==1){result.missing++;if(slots.size>1)result.conflicts++;continue;}
+      const slot=[...slots][0],bay=String(Number(slot.slice(0,-4))).padStart(2,'0'),tier=Number(slot.slice(-2));
+      const b=result.bays[bay]??={LOAD:0,DISCH:0,hold:0,deck:0,unknown:0};
+      b[code]++;b[tier>=82?'deck':tier>=2&&tier<80?'hold':'unknown']++;
+    }
+    return result;
+  }
+  window.vosWorkbook={read:f=>read(f),planning,moves:f=>read(f,'moves')};
+  const key=id=>'vos-cpd-v1:'+id;
+  function saved(id){try{return JSON.parse(localStorage.getItem(key(id)));}catch{return null;}}
+  function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}
+  function button(text,fn){const b=node('button',text);b.type='button';b.onclick=fn;return b;}
+  function groupBays(raw,operational){
+    const grouped={};
+    for(const [source,counts] of Object.entries(raw)){
+      const name=operational(source).padStart(2,'0');
+      const b=grouped[name]??={LOAD:0,DISCH:0,hold:0,deck:0,unknown:0,sources:[]};
+      b.sources.push(source);
+      for(const k of ['LOAD','DISCH','hold','deck','unknown'])b[k]+=counts[k]||0;
+    }
+    for(const b of Object.values(grouped))b.sources.sort((a,b)=>a-b);
+    return grouped;
+  }
+  function gridFor(bays,raw=false){
+    const grid=document.createElement('table'),head=grid.createTHead().insertRow();
+    for(const label of [...(raw?['Posição N4']:['Bay','Posições N4']),'Carga','Descarga','Porão','Deck'])head.append(node('th',label));
+    const body=grid.createTBody();
+    for(const bay of Object.keys(bays).sort((a,b)=>a-b)){
+      const b=bays[bay],row=body.insertRow();
+      for(const v of [bay,...(raw?[]:[b.sources.join(' · ')]),b.LOAD,b.DISCH,b.hold,b.deck])row.insertCell().textContent=v||'—';
+    }
+    return grid;
+  }
+  function planTable(p,id){
+    const wrap=node('div','');wrap.className='cpd-table';
+    if(Object.keys(p.bays).length){
+      const original=node('details','');
+      original.append(node('summary','Ver posições originais do N4'),gridFor(p.bays,true));
+      wrap.append(gridFor(groupBays(p.bays,window.vosAnalysis.bayFor(id))),original);
+    }
+    wrap.append(node('p','Porão e deck somam carga e descarga previstas. Sem bay definida: '+p.missing+' · Posições conflitantes: '+p.conflicts+' · Tier indefinido: '+Object.values(p.bays).reduce((s,b)=>s+b.unknown,0)));
+    return wrap;
+  }
+  const title=p=>'N4 · '+p.visit+' · '+p.LOAD+' cargas · '+p.DISCH+' descargas previstas';
+  const current=node('details','');current.className='cpd-box';
+  document.querySelector('.vos-breadcrumb').after(current);
+  function refresh(){
+    const ctx=window.getGangPhraseContext(),p=ctx&&saved(ctx.id);
+    current.hidden=!p;current.replaceChildren();
+    if(p)current.append(node('summary',title(p)+' · Todos os ternos'),planTable(p,ctx.id));
+  }
+  function mount(root){
+    const id=root.dataset.cpd,p=saved(id);
+    root.className='cpd-box';root.replaceChildren();
+    const picker=document.createElement('input');picker.type='file';picker.multiple=true;picker.accept='.xlsx,.xlsm';picker.hidden=true;
+    const line=node('div','');line.className='cpd-actions';
+    line.append(button(p?'Substituir CPD':'Importar CPD / N4',()=>picker.click()),picker);
+    const preview=node('div','');preview.setAttribute('role','status');
+    function save(next){
+      try{if(next)localStorage.setItem(key(id),JSON.stringify(next));else localStorage.removeItem(key(id));}
+      catch{preview.textContent='Não foi possível salvar neste navegador.';return;}
+      mount(root);refresh();
+    }
+    if(p){
+      const detail=node('details','');detail.append(node('summary',title(p)),planTable(p,id));line.append(detail);
+      line.append(button('Remover',()=>preview.replaceChildren(node('span','Remover apenas o planejamento N4? '),button('Cancelar',()=>mount(root)),button('Sim, remover',()=>save(null)))));
+    }else line.append(node('span','Selecione o CPD e, se disponível, o plano de posições da mesma viagem.'));
+    const edit=button('Agrupar bays',()=>window.vosAnalysis.openBayGroups(id,p?.bays||{}));
+    edit.className='cpd-edit-groups';line.append(edit);
+    root.append(line,preview);
+    window.vosWorkList?.mount(root);
+    picker.onchange=async()=>{
+      const files=Array.from(picker.files);if(!files.length)return;
+      picker.value='';preview.textContent='Lendo posições…';line.hidden=true;
+      try{
+        const next=await planning(files);
+        preview.replaceChildren(node('strong',title(next)),planTable(next,id),node('p','Confira a viagem de '+root.closest('.ship-card').querySelector('.ship-name-input').value+'. Os lançamentos por hora serão preservados.'),
+          button('Cancelar',()=>mount(root)),button(p?'Confirmar substituição':'Usar planejamento',()=>save(next)));
+      }catch(e){line.hidden=false;preview.textContent=e.message;}
+    };
+  }
+  window.vosPlan={mount,groupBays,bays:id=>{
+    const raw=saved(id)?.bays;
+    return raw&&groupBays(raw,window.vosAnalysis.bayFor(id));
+  }};
+  document.querySelectorAll('[data-cpd]').forEach(mount);
+  window.addEventListener('vos-context',refresh);
+  window.addEventListener('vos-analysis-settings',()=>{
+    refresh();
+    for(const root of document.querySelectorAll('[data-cpd]')){
+      const table=root.querySelector('.cpd-actions .cpd-table'),p=saved(root.dataset.cpd);
+      if(table&&p)table.replaceWith(planTable(p,root.dataset.cpd));
+    }
+  });
+  refresh();
 })();

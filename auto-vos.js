@@ -15,7 +15,7 @@
   }
   let fleetVersion=JSON.stringify(state);
   try{localStorage.setItem(key,fleetVersion);}catch{}
-  host.innerHTML='<p>OPERAÇÃO PORTUÁRIA</p><h1>Navios</h1><div class="subtitle">Selecione um terno para registrar ocorrências.</div><div class="fleet-toolbar"><fieldset><legend>Navios em operação</legend><div id="ship-counts"></div></fieldset><span id="fleet-save" role="status"></span></div><datalist id="ship-suggestions"></datalist><div class="ship-source"><span>Berço JBS</span><a href="https://praticoszp21.com.br/movimentacao-de-navios/" target="_blank" rel="noopener">Ver movimentação atual ↗</a></div><div id="ship-cards"></div>';
+  host.innerHTML='<div class="fleet-title"><div><h1>Navios</h1><div class="subtitle">Escolha um horário ou importe os movimentos do N4.</div></div><div class="ship-source"><span></span><div id="ship-counts"></div></div></div><div class="fleet-toolbar"><button id="fleet-resume" hidden></button><span id="fleet-save" role="status"></span></div><datalist id="ship-suggestions"></datalist><div id="ship-cards"></div><div class="fleet-bottom"><div class="fleet-key"><span>Sem registro</span><span>Com dados</span><span>Revisar</span></div><a href="https://praticoszp21.com.br/movimentacao-de-navios/" target="_blank" rel="noopener">Praticagem JBS ↗</a></div>';
   const $=id=>document.getElementById(id);
   const scope=document.createElement('p');scope.id='fleet-scope';scope.className='fleet-scope';host.querySelector('.fleet-toolbar').before(scope);
   // Praticagem ZP21, consulta em 15/12/2026. Dados podem ser corrigidos no cartão.
@@ -32,14 +32,12 @@
   function vesselDetails(ship,input,berthInput){
     const known=vesselData[ship.name.trim().toUpperCase()];
     if(known&&!ship.imported){
-      ship.side=ship.side||known.side||'';
       ship.loa=ship.loa||known.loa||'';
-      if(!ship.berth&&known.berth){ship.berth=known.berth;berthInput.value=known.berth;}
     }
     const details=document.createElement('details');details.className='vessel-details';
     const summary=document.createElement('summary');summary.textContent='Dados do navio para Excel';
     const fields=document.createElement('div');fields.className='vessel-data-fields';
-    const source=document.createElement('small');source.textContent='Referência Praticagem · 15/12/2026. Confira os dados da operação.';
+    const source=document.createElement('small');source.textContent='Confira o berço, o bordo e o comprimento antes de copiar.';
     if(ship.imported)source.textContent='Dados da operação importada. Confira o bordo e o comprimento.';
     const controls={};
     for(const [key,labelText] of [['side','Berthing Side · Bordo'],['loa','LOA · Comprimento (m)']]){
@@ -50,9 +48,10 @@
       controls[key]=control;label.append(control);fields.append(label);
     }
     input.addEventListener('change',()=>{
-      const data=vesselData[input.value.trim().toUpperCase()];
-      ship.side=data?.side||'';ship.loa=data?.loa||'';
-      if(data?.berth){ship.berth=data.berth;berthInput.value=data.berth;}
+      const name=input.value.trim().toUpperCase();
+      const data=window.vosJbs?.find(name);
+      ship.side=data?.side||'';ship.loa=data?.loa||vesselData[name]?.loa||'';
+      ship.berth=data?.berth||'';berthInput.value=ship.berth;
       for(const key of ['side','loa'])controls[key].value=ship[key];
       save();
     });
@@ -110,7 +109,6 @@
   addShip.id='ship-add';addShip.type='button';addShip.className='primary';
   addShip.textContent='+ Adicionar navio';
   $('ship-counts').replaceChildren(addShip);
-  host.querySelector('#ship-cards').after($('ship-counts'));
   function updateAddButton(){addShip.disabled=state.count>=3;addShip.title=addShip.disabled?'Limite de 3 navios em operação':'Adicionar navio';}
   function syncFleet(raw){
     if(!raw||raw===fleetVersion)return;
@@ -157,7 +155,23 @@
   function openShip(index){const input=$('ship-name-'+index);if(!state.ships[index].name.trim()){input.setCustomValidity('Digite o nome do navio antes de escolher os ternos.');input.reportValidity();input.focus();return;}activeShip=index;draftCount=state.ships[index].gangs;opener=document.activeElement;$('gang-title').textContent=state.ships[index].name;renderGangChoices();dialog.showModal();}
   function close(){dialog.close();opener?.focus();}
   $('gang-close').addEventListener('click',close);$('gang-cancel').addEventListener('click',close);
-  $('gang-confirm').addEventListener('click',()=>{state.ships[activeShip].gangs=draftCount;save();dialog.close();renderCards();$('ship-open-'+activeShip).focus();});
+  const configure=document.createElement('button');
+  configure.type='button';configure.className='av-quiet';configure.textContent='Ajustar ternos';
+  $('terno-selector').after(configure);
+  configure.onclick=()=>{
+    const i=state.ships.findIndex(s=>s.id===window.getGangPhraseContext()?.id);
+    if(i>=0)openShip(i);
+  };
+  $('gang-confirm').addEventListener('click',()=>{
+    const ship=state.ships[activeShip];
+    ship.gangs=draftCount;save();dialog.close();renderCards();
+    const ctx=window.getGangPhraseContext();
+    if(document.body.dataset.view==='phrases'&&ctx?.id===ship.id){
+      const gang=Math.min(ctx.gang,ship.gangs);
+      window.setGangPhraseContext({...ctx,gang,equipment:ship.equipment?.[gang-1]||''});
+      configure.focus();
+    }
+  });
   function refreshGangCards(){
     const context=window.getGangPhraseContext?.();
     const schedule=window.getVosSchedule?.();if(schedule)scope.textContent='Escala em exibição: '+schedule.date.split('-').reverse().join('/')+' · '+String(schedule.shift).padStart(2,'0')+'–'+String((schedule.shift+6)%24).padStart(2,'0');
@@ -190,6 +204,18 @@
         const progress=row.querySelector('.terno-progress');progress.replaceChildren();
         hours.forEach(hour=>{const segment=document.createElement('button');segment.type='button';segment.dataset.state=hour.state;segment.textContent=hour.label;segment.classList.toggle('filled',hour.hasData);segment.title=hour.label+' · '+hour.statusLabel;segment.setAttribute('aria-label',gangLabel(gang)+' · '+segment.title);segment.onclick=()=>{let fleet;try{fleet=JSON.parse(localStorage.getItem(key));}catch{}const ship=fleet?.ships?.find(ship=>ship.id===card.dataset.ship);if(ship?.name.trim())window.openGangAtHour({id:ship.id,name:ship.name,gang,equipment:ship.equipment?.[gang-1]||''},hour.index);};progress.append(segment);});
         const pending=hours.filter(hour=>hour.state==='review').length;
+        for(const hour of hours){
+          const part=progress.children[hour.index];
+          if(active&&schedule?.hour===hour.index)part.dataset.active='true';
+          if(hour.hasData){
+            const value=document.createElement('small');
+            const {LOAD,DISCH}=hour.values;
+            value.textContent=hour.state==='review'?'Revisar':LOAD!=null||DISCH!=null?((LOAD||0)+(DISCH||0))+' mov.':'Registro';
+            part.append(value);
+            part.title+=' · '+value.textContent;
+            part.setAttribute('aria-label',gangLabel(gang)+' · '+part.title);
+          }
+        }
         registered+=hours.filter(hour=>hour.hasData).length;review+=pending;
         row.querySelector('.terno-progress-caption').textContent=hours.filter(hour=>hour.hasData).length+' de 6 horas com registros'+(pending?' · '+pending+' para revisar':'');
       }
@@ -207,7 +233,7 @@
       const label=document.createElement('label');label.htmlFor='ship-name-'+i;label.textContent='NAVIO 0'+(i+1);
       const input=document.createElement('input');input.id=label.htmlFor;input.type='text';input.maxLength=100;input.placeholder='Digite ou escolha o navio';input.value=ship.name;input.autocomplete='off';input.setAttribute('list','ship-suggestions');input.required=true;
       input.className='ship-name-input';
-      const summary=document.createElement('div');summary.className='ship-gangs';summary.innerHTML='<span>Terno</span><span>Equipamento</span>'; 
+      const summary=document.createElement('div');summary.className='ship-gangs';summary.innerHTML='<span>Terno</span><span>Equipamento</span><span>Registros por hora</span><span>VOS</span>';
       const tags=document.createElement('div');tags.className='ship-gang-tags';for(let n=1;n<=ship.gangs;n++){const tag=document.createElement('div');tag.className='gang-row';tag.dataset.number=n;const button=document.createElement('button');button.type='button';button.innerHTML='<span>'+gangLabel(n)+'</span><small>Preencher →</small>';button.setAttribute('aria-label','Preencher '+(ship.name||'Navio '+(i+1))+' · '+gangLabel(n));button.dataset.gang=n;button.addEventListener('click',()=>{if(!ship.name.trim()){input.reportValidity();input.focus();return;}window.openGangPhrases({id:ship.id,name:ship.name.trim(),gang:n,equipment:ship.equipment?.[n-1]||''});});const select=document.createElement('select');select.className='equipment-select';select.setAttribute('aria-label','Equipamento do '+gangLabel(n));for(const equipment of ['','STS01','STS02','MHC03','MHC05','MHC06']){const option=document.createElement('option');option.value=equipment;option.textContent=equipment||'Equipamento';select.append(option);}select.value=ship.equipment?.[n-1]||'';select.addEventListener('change',()=>{ship.equipment ||= [];ship.equipment[n-1]=select.value;save();});tag.append(button,select);tags.append(tag);}
       const button=document.createElement('button');button.id='ship-open-'+i;button.className='configure-ship';button.textContent='⚙ Ajustar quantidade de ternos';button.addEventListener('click',()=>openShip(i));
       input.addEventListener('input',()=>{input.setCustomValidity('');ship.name=input.value;tags.querySelectorAll('button[data-gang]').forEach(b=>b.setAttribute('aria-label','Preencher '+ship.name+' · '+gangLabel(b.dataset.gang)));save();});
@@ -257,7 +283,24 @@
       berth.addEventListener('blur',()=>{berth.value=ship.berth||'';});
       const vessel=vesselDetails(ship,input,berth);
       const body=document.createElement('div');body.id='ship-body-'+ship.id;body.className='ship-body';body.append(vessel.details,summary,tags);
-      const hint=document.createElement('small');hint.className='ship-draft-hint';hint.textContent='Escolha ou digite o navio para liberar os ternos.';
+      const plan=document.createElement('div');plan.dataset.cpd=ship.id;
+      const options=document.createElement('details');options.className='fleet-plan';
+      const planLabel=document.createElement('summary');planLabel.textContent='Planejamento · CPD e Crane Work List';
+      options.append(planLabel,plan);
+      const actions=document.createElement('div');actions.className='fleet-actions';
+      const auto=document.createElement('button');auto.type='button';auto.className='fleet-auto';
+      auto.textContent='Importar MoveEvent';auto.onclick=()=>window.vosAutomatic.open(ship.id,true);
+      actions.append(options,auto);body.append(actions);
+      window.vosPlan?.mount(plan);
+      const hint=document.createElement('small');hint.className='ship-draft-hint';hint.textContent='Digite o nome ou escolha uma sugestão da JBS.';
+      const enter=document.createElement('button');enter.className='ship-enter';enter.textContent='Preencher →';
+      enter.onclick=()=>{
+        if(!input.value.trim()){input.reportValidity();return;}
+        if(!confirmedNames.has(ship.id))input.dispatchEvent(new Event('change'));
+        const ctx=window.getGangPhraseContext();
+        const gang=ctx?.id===ship.id&&ctx.gang<=ship.gangs?ctx.gang:1;
+        window.openGangPhrases({id:ship.id,name:ship.name.trim(),gang,equipment:ship.equipment?.[gang-1]||''});
+      };
       const progress=document.createElement('span');progress.className='ship-progress';
       const toggle=document.createElement('button');toggle.type='button';toggle.className='ship-toggle';toggle.setAttribute('aria-controls',body.id);
       const menu=document.createElement('div');menu.className='ship-actions';
@@ -267,6 +310,9 @@
       vessel.copy.textContent='Copiar dados do navio';remove.textContent='Excluir navio';
       for(const item of [vessel.copy,excel,remove])item.setAttribute('role','menuitem');
       popup.append(vessel.copy,excel,remove);menu.append(trigger,popup);
+      const planning=document.createElement('button');planning.textContent='Planejamento';planning.setAttribute('role','menuitem');
+      planning.onclick=()=>{closeMenus();setExpanded(true);options.open=true;};
+      popup.insertBefore(planning,remove);
       const draftCancel=document.createElement('button');draftCancel.type='button';draftCancel.className='ship-draft-cancel';draftCancel.textContent='×';draftCancel.setAttribute('aria-label','Cancelar novo navio');draftCancel.onclick=()=>remove.click();
       function updateCard(){
         const ready=Boolean(ship.name.trim()&&confirmedNames.has(ship.id));const expanded=ready&&expandedShips.has(ship.id);
@@ -281,9 +327,10 @@
       const originalCopy=vessel.copy.onclick;vessel.copy.onclick=async()=>{closeMenus();await originalCopy();if(trigger.isConnected)trigger.focus();};
       excel.onclick=()=>{closeMenus();setExpanded(true);vessel.details.open=true;vessel.details.querySelector('input')?.focus();};
       input.addEventListener('change',()=>{if(ship.name.trim()){confirmedNames.add(ship.id);setExpanded(true);}else{confirmedNames.delete(ship.id);updateCard();}refreshGangCards();});
-      input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();input.dispatchEvent(new Event('change'));}});
+      input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();input.blur();enter.click();}});
       button.textContent=ship.gangs+(ship.gangs===1?' terno':' ternos');button.title='Ajustar quantidade de ternos';
-      head.append(label,input,field,button,progress,toggle,menu,draftCancel);card.append(head,hint,body,confirmation,vessel.status);updateCard();$('ship-cards').append(card);
+      vessel.details.querySelector('.vessel-data-fields').prepend(field);
+      head.append(label,input,button,progress,enter,toggle,menu,draftCancel);card.append(head,hint,body,confirmation,vessel.status);updateCard();$('ship-cards').append(card);
     }
     refreshGangCards();
   }
