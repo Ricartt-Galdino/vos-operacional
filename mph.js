@@ -287,7 +287,7 @@
     totals=gross(entries);
     if(entries.length&&!totals.skipped){
       const times=entries.map(p=>A.stamp(A.decodeKey(p.key)));
-      const interval=(Date.parse(ship.vos?.C15+'Z')-Date.parse(ship.vos?.C14+'Z'))/3600000;
+      const interval=(Date.parse(ship?.vos?.C15+'Z')-Date.parse(ship?.vos?.C14+'Z'))/3600000;
       totals.exactSpan=interval>0;
       const span=interval>0?interval:(Math.max(...times)-Math.min(...times))/3600000+1;
       const periods=report.shifts(ship,entries);

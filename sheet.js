@@ -135,7 +135,7 @@
     const req=el('select','','req-select');
     req.setAttribute('aria-label','Requisição do período');
     for(const value of ['NOT REQUESTED','REQUESTED'])req.append(new Option(value,value));
-    req.onchange=()=>window.vosStatement.request(req.value==='REQUESTED');
+    req.onchange=()=>window.vosStatement.confirmRequest(req,req.value==='REQUESTED');
     grid.append(req);
     for(const [index,field] of columns.entries()){
       const label=el('div','','sheet-label');label.dataset.field=field;

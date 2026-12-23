@@ -16,11 +16,11 @@
   const panel=document.querySelector('.phrase-panel'),schedule=panel.querySelector('.phrase-schedule');
   const tabs=document.getElementById('terno-selector'),nav=el('div','','book-nav');
   const main=el('section','','book-main'),summary=el('div','','book-summary'),warning=el('div','','book-warning');
-  const home=btn('Operational breakdown',openMain);
+  const home=btn('Resumo',openMain);
   home.setAttribute('aria-pressed','false');
   schedule.before(nav,main);nav.append(home,tabs);
   const showPeriods=btn('16 períodos',periods);
-  const check=btn('Check status',status);
+  const check=btn('Conferir VOS',status);
   nav.append(showPeriods,check);
   const dialog=el('dialog','','book-dialog');
   document.body.append(dialog);
@@ -58,18 +58,35 @@
     }
     return list.filter(Number.isFinite);
   }
+  function confirmRequest(select,value,r=ctx(),done=()=>{}){
+    const item=data?.items.get(start(r));
+    panel.querySelector('.req-confirm')?.remove();
+    dialog.querySelector('.req-confirm')?.remove();
+    const apply=()=>{if(request(value,r))done();};
+    if(value||!item?.hours){apply();return;}
+    select.value=select.classList.contains('req-select')?'REQUESTED':'1';
+    const notice=el('div','','req-confirm');
+    const cancel=btn('Cancelar',()=>{notice.remove();select.focus();});
+    const confirm=btn('Marcar NOT REQUESTED',()=>{
+      notice.remove();select.value=select.classList.contains('req-select')?'NOT REQUESTED':'0';apply();
+    });
+    notice.append(el('span',r.gang+'º terno · '+A.dateLabel(start(r))+' · '+range(start(r))+' — Excluir este período dos totais e do Excel? Os registros serão mantidos.'),cancel,confirm);
+    if(select.closest('.book-period'))select.closest('.book-period').after(notice);
+    else H.bar.before(notice);
+    cancel.focus();
+  }
   function request(value,r=ctx()){
     const ship=currentShip(),vos={...ship.vos};
     vos.requests={...vos.requests,[key(r)]:value};
     if(!vos.start)vos.start=Math.min(start(r),data?.origin??start(r));
-    save({vos});
+    return save({vos});
   }
   function gut(r,row,adj,states){
     if(!row.equipment||!row.hasData||!adj.outside)return 0;
     if(adj.gut!=null&&!adj.manualTime&&!Object.hasOwn(H.read(r),'first'))return adj.gut;
     const time=A.stamp(r),ship=currentShip();
     const occupied=dt=>{
-      for(let gang=1;gang<=ship.gangs;gang++){
+      for(let gang=1;gang<=5;gang++){
         const k=A.keyOf(period(r.id,gang,time+dt*hour));
         const other=E.mphData(k);
         const local=gang===r.gang&&states?.[r.hour+dt];
@@ -83,7 +100,21 @@
     const before=Math.min(adj.outside,lead||0);
     return (occupied(-1)?0:before)+(occupied(1)||adj.second?0:adj.outside-before);
   }
+  function setNavigation(summaryOpen){
+    for(const [id,on] of [['nav-summary',summaryOpen],['nav-phrases',!summaryOpen]]){
+      const n=document.getElementById(id);n.classList.toggle('active',on);
+      if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
+    }
+  }
+  window.addEventListener('vos-view',e=>{
+    if(e.detail!=='phrases'){
+      document.getElementById('nav-summary').classList.remove('active');
+      document.getElementById('nav-summary').removeAttribute('aria-current');
+    }
+  });
   function close(){
+    panel.querySelector('.req-confirm')?.remove();
+    if(document.body.dataset.view==='phrases')setNavigation(false);
     panel.classList.remove('book-open');home.setAttribute('aria-pressed','false');
   }
   window.addEventListener('vos-context',close);
@@ -128,7 +159,7 @@
         toggle.setAttribute('aria-expanded',String(open));
       }
       toggle.onclick=()=>expand(body.hidden);
-      req.onchange=()=>{request(req.value==='1',p);group.classList.toggle('scale-on',req.value==='1');expand(true);};
+      req.onchange=()=>confirmRequest(req,req.value==='1',p,()=>{group.classList.toggle('scale-on',req.value==='1');expand(req.value==='1');});
       line.append(go,req,el('span',(stats?.hours||0)+'/6 h'),toggle);
       group.classList.toggle('scale-on',req.value==='1');
       const totals={};
@@ -160,13 +191,14 @@
           body.append(sum);
         }
       }
-      expand(start(r)===t||!!stats?.hours||req.value==='1');
+      expand(req.value==='1');
       group.append(line,body);grid.append(group);
     }
   }
-  function status(){
-    popup('Check status · '+currentShip().name);
-    const ship=currentShip(),issues=[],records=window.vosExport.records(ship);
+  function review(ship,records=window.vosExport.records(ship),origin=ship.vos?.start??(records.length?start(records[0]):0)){
+    const issues=[];
+    const entries=records.filter(p=>requested(p,true,ship)).map(p=>({...p,adjust:H.adjust(p.key)}));
+    const volume=window.vosMph.gross(entries).volume;
     const vos=ship.vos||{},checks=[],groups=new Map(),equipment=new Map();
     const fields={name:'Vessel Name',line:'Line Operator',voyage:'Voyage',service:'Service',berth:'Pier',side:'Berthing Side',loa:'LOA'};
     const gaps=Object.entries(fields).filter(([k])=>!(ship[k]||vos[k])).map(([,v])=>v);
@@ -176,7 +208,7 @@
     const order=[vos.C13,vos.C14,vos.C15,vos.C17].filter(Boolean);
     if(order.some((t,i)=>i&&order[i-1]>t))checks.push('Confira a ordem de Berthed, First Move, Last Move e Unberthed.');
     for(const k of ['LOAD','DISCH','HCM']){
-      const done=data.totals.volume[k],expected=ship.predicted?.[k];
+      const done=volume[k],expected=ship.predicted?.[k];
       if(expected!==done)checks.push(k+' · '+done+' registrados · '+(expected==null?'sem previsão':expected+' previstos'));
     }
     for(const p of records){
@@ -202,7 +234,7 @@
       }
       if(p.row.totalMinutes&&!p.text.trim())text.add('Paralisação sem observações');
       if(p.row.totalMinutes+(H.adjust(p.key).outside||0)>60)text.add('Tempo acima de 60 min');
-      if(p.time<data.origin||p.time>=data.origin+16*block)text.add('Fora dos 16 períodos');
+      if(p.time<origin||p.time>=origin+16*block)text.add('Fora dos 16 períodos');
       if(text.size)issues.push([p,[...text].join(' · ')]);
     }
     for(const [k,v] of Object.entries(ship.vos?.requests||{})){
@@ -226,6 +258,12 @@
       if(first&&a&&(first<a.time||first>=a.time+hour))issues.push([a,'FIRST CNTR fora da primeira hora com contêiner']);
       if(last&&b&&(last<=b.time||last>b.time+hour))issues.push([b,'LAST CNTR fora da última hora com contêiner']);
     }
+    return {issues,completion,checks};
+  }
+  function status(){
+    const ship=currentShip();
+    popup('Conferir VOS · '+ship.name);
+    const {issues,completion,checks}=review(ship,window.vosExport.records(ship),data.origin);
     dialog.append(el('p',issues.length?issues.length+' lançamento(s) para conferir.':'Sem inconsistências nas horas lançadas.'));
     for(const [p,msg] of issues){
       const go=btn(p.gang+'º terno · '+A.dateLabel(p.time)+' · '+A.label(p.time)+'  —  '+msg,()=>{
@@ -309,9 +347,9 @@
     if(!data)return;
     const ship=currentShip();
     if(!ship)return;
-    panel.classList.add('book-open');home.setAttribute('aria-pressed','true');
+    setNavigation(true);panel.classList.add('book-open');home.setAttribute('aria-pressed','true');
     const title=el('div','','book-title');
-    title.append(el('h2','Vessel Operational Statement'),btn('Voltar ao terno',close));
+    title.append(el('h2','Vessel Operational Statement'),btn('Conferir pendências',status),btn('Voltar ao terno',close));
     const form=el('form','','book-form'),saved=el('span');
     function editable(name,fields){
       const box=el('section','','book-card');box.append(el('h4',name));
@@ -340,7 +378,12 @@
         card('Operational time',[[tot.exactSpan?'Worked hours':'Worked hours (est.)',duration(tot.worked)],['STS hours',duration(tot.STS.minutes)],['MHC hours',duration(tot.MHC.minutes)]]),
         card('Moves by crane · CNTR + HC',E.equipmentOptions.filter(Boolean).map(eq=>[eq,tot.cranes.get(eq)?.moves??0])),
         card('Gross productivity',[['STS MPH',rate(tot.STS.moves,tot.STS.minutes)],['MHC MPH',rate(tot.MHC.moves,tot.MHC.minutes)],['GMPH',rate(moves,minutes)],[tot.exactSpan?'BMPH':'BMPH (est.)',fmt(tot.bmph)]]));
-      charts.replaceChildren(group,data.gauges(s));
+      const rows=window.vosExport.records(s).filter(r=>requested(r,true,s));
+      const balance=window.vosRecords.hatchBalances(rows,A.initialHatches(s.id),A.bayFor(s.id));
+      const open=balance.bays.filter(b=>b.open);
+      const hatches=el('p', 'Tampas em aberto · '+(open.map(b=>'Bay '+b.bay+' ('+b.open+')').join('  ·  ')||'Nenhuma')+
+        (balance.unknown||balance.bays.some(b=>b.unmatched)?' · Confira o histórico de tampas':''),'port-hatches');
+      charts.replaceChildren(hatches,group,data.gauges(s));
       if(tot.skipped)charts.append(el('small',tot.skipped+' hora(s) sem equipamento ou com dados inválidos.'));
     };
     const inputs=Object.fromEntries([...form.querySelectorAll('input')].map(n=>[n.name,n]));
@@ -386,6 +429,13 @@
       strip.querySelector('.mph-panel').before(summary);H.bar.after(warning);
       H.bar.append(fill,swap);
     }
+    for(const tab of tabs.querySelectorAll('button[data-gang]')){
+      const gang=Number(tab.dataset.gang);
+      const eq=E.equipmentFor({equipment:ship.equipment?.[gang-1]||''},A.keyOf({...r,gang}));
+      const small=tab.querySelector('small');
+      if(small)small.textContent=eq?eq.replace(/(\d+)$/,' $1'):'—';
+      tab.classList.toggle('port-unused',!entries.some(p=>p.gang===gang)&&!requested({...r,gang},false,ship));
+    }
     const req=requested(r,!!items.get(now)?.hours,ship);
     warning.hidden=true;
     if(!req&&items.get(now)?.hours){
@@ -420,5 +470,5 @@
       }
     }
   }
-  window.vosStatement={render,close,periods,requested,request,shifts,slots,change,gut,operator};
+  window.vosStatement={review,status,openMain,confirmRequest,render,close,periods,requested,request,shifts,slots,change,gut,operator};
 })();

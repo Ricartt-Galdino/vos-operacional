@@ -272,9 +272,11 @@
     const full=engine.analyze(ship,sc);
     const {overview}=sc.hour===5?full:engine.throughHour(ship,sc);
     const {gear,hatch,lastKnown}=overview;
-    const rows=full.current;
+    const used=new Set(full.current.filter(r=>r.data||r.work||window.vosStatement.requested(r,!!r.equipment,ship)).map(r=>r.gang));
+    if(!used.size)used.add(1);
+    const rows=full.current.filter(r=>used.has(r.gang));
     const active=rows.filter(r=>r.hour===sc.hour);
-    if(!active.some(r=>r.gang===selectedGang))selectedGang=1;
+    if(!active.some(r=>r.gang===selectedGang))selectedGang=active[0].gang;
     const title=row('ov-title',el('small','','VISÃO GERAL'),el('h1','',ship.name),
       el('span','',[ship.berth?'Berço '+ship.berth:'',engine.dateLabel(time),'Hora '+now].filter(Boolean).join(' · ')));
     const tools=button('ov-action','Análise operacional'+(full.pending.length?' ('+full.pending.length+')':''),()=>$('nav-analysis').click());
@@ -288,7 +290,7 @@
         page.querySelector('[data-ov-hour="'+i+'"]')?.focus({preventScroll:true});
       });
       b.dataset.ovHour=i;b.setAttribute('aria-pressed',String(i===sc.hour));
-      b.append(el('strong','',engine.label(list[0].time)),el('small','',count?count+'/'+list.filter(r=>r.gang<=ship.gangs||r.data).length+' com dados':'Sem dados'));
+      b.append(el('strong','',engine.label(list[0].time)),el('small','',count?count+'/'+list.length+' com dados':'Sem dados'));
       slots.append(b);
     }
     const load=active.reduce((n,r)=>n+(r.row.values.LOAD||0),0);
@@ -314,8 +316,7 @@
     const labels=['Terno','Equipamento','Última bay','Carga','Descarga','Movimentos','Situação',''];
     const thead=row('ov-line ov-labels',...labels.map(t=>el('span','',t)));table.append(thead);
     for(const r of active){
-      const closed=r.gang>ship.gangs;
-      if(closed&&!r.data)continue;
+
       const pos=lastKnown.get(r.equipment);
       const issues=full.pending.filter(i=>i.r.time===r.time&&i.refs.includes(r));
       const severity=issues.some(i=>i.level==='error')?'error':issues.length?'warn':r.data?'ok':'empty';
@@ -326,16 +327,16 @@
       if(pos)bay.append(el('small','',pos.record?stampLabel(pos.record.time):'Inicial'));
       const state=el('span','ov-state ov-'+severity,status+(issues.length?' · '+issues.length:''));
       state.title=issues.map(i=>i.message).join('\n');
-      line.append(el('strong','ov-gang',gang(r.gang)+(closed?' · Encerrado':'')),el('span','',equipment(r.equipment)),bay,
+      line.append(el('strong','ov-gang',gang(r.gang)),el('span','',equipment(r.equipment)),bay,
         el('span','',r.row.values.LOAD??'—'),el('span','',r.row.values.DISCH??'—'),el('strong','',r.data?r.moves:'—'),
-        state,el('span','ov-link',closed?'Revisar →':'Preencher →'));
+        state,el('span','ov-link','Preencher →'));
       [...line.children].forEach((c,i)=>c.dataset.label=labels[i]);
       table.append(line);
     }
     list.append(table);
     const tabs=row('ov-tabs');
     for(const n of new Set(rows.map(r=>r.gang))){
-      const tab=button('ov-tab',gang(n)+(n>ship.gangs?' · Encerrado':''),()=>{selectedGang=n;render();page.querySelector('[data-ov-tab="'+n+'"]')?.focus({preventScroll:true});});
+      const tab=button('ov-tab',gang(n),()=>{selectedGang=n;render();page.querySelector('[data-ov-tab="'+n+'"]')?.focus({preventScroll:true});});
       tab.dataset.ovTab=n;tab.setAttribute('aria-pressed',String(n===selectedGang));tab.style.setProperty('--crew',colors[n]);tabs.append(tab);
     }
     const log=row('ov-pane ov-log',row('ov-between',el('h2','','Lançamentos no Excel'),tabs));
@@ -345,7 +346,7 @@
     grid.append(row('ov-lane ov-labels',...['Hora',...Object.values(titles)].map(name=>el('span','',name))));
     for(const r of rows.filter(r=>r.gang===selectedGang)){
       const line=row('ov-lane'+(sc.hour===r.hour?' ov-selected':''));
-      line.append(r.gang>ship.gangs&&!r.data?el('span','ov-hour',engine.label(r.time)):button('ov-hour',engine.label(r.time)+' ↗',()=>open(ship,r)));
+      line.append(button('ov-hour',engine.label(r.time)+' ↗',()=>open(ship,r)));
       for(const part of parts)line.append(statusControl(r,part,()=>open(ship,r,part)));
       grid.append(line);
     }

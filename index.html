@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="operation.css">
   <link rel="stylesheet" href="sheet.css">
   <link rel="stylesheet" href="statement.css">
+  <link rel="stylesheet" href="painel.css">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
@@ -17,19 +18,20 @@
       <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
         <span class="nav-icon nav-icon-ship" aria-hidden="true"></span>Navios
       </button>
-      <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 1 3 11h6l-1 8 9-11h-7z"/></svg>Preencher automático
-      </button>
+      <button class="nav-item" id="nav-summary"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10"/></svg>Resumo</button>
       <button class="nav-item" id="nav-phrases" type="button">
         <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Preenchimento
+      </button>
+      <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 1 3 11h6l-1 8 9-11h-7z"/></svg>Importar N4
       </button>
       <button hidden style="display:none" class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
       </button>
       <button class="nav-item" id="nav-export" type="button" aria-haspopup="dialog">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Preencher Excel
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Exportar Excel
       </button>
-      <details id="other-tools"><summary>Ferramentas</summary>
+      <details id="other-tools"><summary>Configurações</summary>
       <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
         <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
@@ -119,6 +121,7 @@
   <script src="statement.js"></script>
   <script src="periods.js"></script>
   <script src="export-vos.js"></script>
+  <script src="painel.js"></script>
   <script src="jbs.js"></script>
 </body>
 </html>

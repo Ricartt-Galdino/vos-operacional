@@ -91,19 +91,63 @@
       close.title='Saldo aberto do navio. Confirme se houve fechamento e confira a quantidade.';
       guidance.append(close);
     }
-    const previous=own.find(x=>x.time===r.time-hour&&x.equipment===r.equipment);
-    const prior=previous?.n4.at(-1);
-    if(prior?.eq===r.equipment)events.unshift(prior);
-    for(let i=1;i<events.length;i++){
-      const a=Math.floor(events[i-1].t/minute)*minute,b=Math.floor(events[i].t/minute)*minute;
-      if(b-a<10*minute)continue;
-      if([previous,r].some(row=>row?.extra?.intervals?.some(v=>row.time+v.start*minute<b&&row.time+v.end*minute>a)))continue;
-      const id=JSON.stringify([r.key,r.equipment,a,b]);
-      if(dismissed.has(id))continue;
-      const gap=btn(hhmm(a)+'–'+hhmm(b)+' · '+(b-a)/minute+' min sem movimentos',()=>stopDialog('',false,{a,b,id}),'gap-check');
-      gap.title='Conferir possível paralisação. Nenhum tempo é lançado sem confirmação.';
-      guidance.append(gap);
+    for(const item of movementGaps(records,r.id).filter(g=>g.r.key===r.key)){
+      const gap=btn(hhmm(item.a)+'–'+hhmm(item.b)+' · '+(item.b-item.a)/minute+' min sem movimentos',()=>stopDialog('',false,item),'gap-check');
+      gap.title=item.detail;guidance.append(gap);
     }
+  }
+  // Each gap belongs to the hour of the next move. Never connect different
+  // cranes, gangs or non-adjacent hourly batches. Subtract timed intervals only.
+  function movementGaps(records,id){
+    const result=[],resolve=A.bayFor(id),last=new Map();
+    for(const r of records){
+      if(!r.equipment||!r.n4?.length||r.n4.some(e=>e.eq!==r.equipment)){
+        last.delete(r.gang);continue;
+      }
+      for(const move of [...r.n4].sort((x,y)=>x.t-y.t)){
+        const prev=last.get(r.gang);
+        last.set(r.gang,{move,r});
+        if(!prev||prev.move.eq!==move.eq||r.time-prev.r.time>hour)continue;
+        const start=Math.floor(prev.move.t/minute)*minute,end=Math.floor(move.t/minute)*minute;
+        if(end-start<10*minute)continue;
+        const rows=prev.r===r?[r]:[prev.r,r],cuts=[];
+        const times=new Map();
+        for(const row of rows){
+          for(const i of row.extra?.intervals||[])cuts.push([row.time+i.start*minute,row.time+i.end*minute]);
+          for(const [code,v] of Object.entries(row.row.minutes))if(v>0)times.set(code,(times.get(code)||0)+v);
+        }
+        const from=resolve(prev.move.bay),to=resolve(move.bay);
+        const route=from&&to?(from===to?'Bay '+to:'Bay '+from+' → '+to):'Bay não informada';
+        const labels=[...times].map(([code,n])=>code+' '+n+' min');
+        const detail=route+(labels.length?' · Já lançado nas horas envolvidas: '+labels.join(', '):'');
+        // No timestamps for manual HCT/CMO. Only offer a comparison for
+        // a single matching operation; never turn a remainder into a stop.
+        const offsets=[];
+        if(!cuts.length&&from&&to&&from!==to){
+          const routes=rows.flatMap(row=>row.routes);
+          if(routes.length===1&&routes[0].from===from&&routes[0].to===to&&times.get('CMO'))offsets.push('CMO');
+          const hatches=rows.flatMap(row=>row.lines.filter(l=>l.code==='HCT').flatMap(l=>R.parseHatchMovements(l.line)));
+          if(hatches.length&&times.get('HCT')&&hatches.every(h=>h.bay&&(
+              h.action==='opened'&&resolve(h.bay)===to&&move.tier>=2&&move.tier<80||
+              h.action==='closed'&&resolve(h.bay)===from&&prev.move.tier>=2&&prev.move.tier<80
+          )))offsets.push('HCT');
+        }
+        const remaining=(end-start)/minute-offsets.reduce((sum,c)=>sum+times.get(c),0);
+        const hint=offsets.length&&remaining>=0?'Se '+offsets.join(' e ')+(offsets.length===1?' ocorreu':' ocorreram')+
+          ' nesse intervalo, '+(remaining===1?'resta ':'restam ')+remaining+' min para conferir.':'';
+        let cursor=start;
+        function add(a,b){
+          const key=JSON.stringify([r.key,r.equipment,a,b]);
+          if(b>a&&!dismissed.has(key))result.push({r,a,b,id:key,detail,from,to,hint});
+        }
+        for(const [x,y] of cuts.sort((l,h)=>l[0]-h[0])){
+          if(y<=cursor||x>=end)continue;
+          add(cursor,x);cursor=Math.max(cursor,y);
+        }
+        add(cursor,end);
+      }
+    }
+    return result;
   }
   function openCode(code){
     const control=document.querySelector('#phrase-buttons [data-code="'+code+'"]');
@@ -281,6 +325,7 @@
     const plan=Object.entries(window.vosPlan.bays(s.id)||{}).find(([bay])=>+bay===+pos)?.[1];
     const initial=A.bayFor(s.id)(m.options.positions?.[r.equipment]);
     showBays(m,r,initial);
+    window.vosDeck?.refresh(s,m,o,r);
     const crane=r.equipment||'Sem equipamento';
     const current=location?.record?' · Bay '+pos:o.uncertain.has(r.equipment)?' · Conferir bay':initial&&!pos?' · Bay atual desconhecida':'';
     const start=btn(initial?'Bay inicial · '+initial:'Definir bay inicial',()=>A.openInitialBays(s,r.equipment),'pa-start');
@@ -336,7 +381,7 @@
   function schedule(){clearTimeout(timer);timer=setTimeout(refresh,140);}
   for(const event of ['vos-progress-updated','vos-analysis-settings','vos-launch-updated','vos-records-synced','vos-rates-updated'])window.addEventListener(event,schedule);
   window.addEventListener('vos-view',e=>{if(e.detail==='phrases')schedule();else clearTimeout(timer);});
-  window.addEventListener('vos-context',()=>{context.replaceChildren();guidance.replaceChildren();balance.replaceChildren();schedule();});
+  window.addEventListener('vos-context',()=>{delete trail.dataset.signature;trail.replaceChildren();context.replaceChildren();guidance.replaceChildren();balance.replaceChildren();schedule();});
 
   const stops=['CBR','WCY','WCB','SFT','WTH','JDL','UNS','WR','OTH'];
   const hh=h=>String(h).padStart(2,'0');
@@ -352,7 +397,7 @@
     const settings=d.analysis[s.id]??={};settings.extra??={};
     const lines=[];
     if(!gangs.length||!phrase.trim())throw Error('Selecione os ternos e informe a frase.');
-    if(!stops.includes(code)||new Set(gangs).size!==gangs.length||gangs.some(g=>!Number.isInteger(g)||g<1||g>s.gangs))throw Error('Confira a paralisação e os ternos.');
+    if(!stops.includes(code)||new Set(gangs).size!==gangs.length||gangs.some(g=>!Number.isInteger(g)||g<1||g>5))throw Error('Confira a paralisação e os ternos.');
     const cleaned=phrase.trim().replace(new RegExp('^'+code+'\\s*:\\s*','i'),'').trim();
     if(!cleaned||/^[a-z]{2,4}\s*:/i.test(cleaned))throw Error('Digite apenas a descrição da paralisação, sem outra sigla.');
     if(/[\r\n]/.test(phrase.trim()))throw Error('Use uma única frase para o intervalo.');
@@ -388,6 +433,8 @@
     const code=el('select'),phrase=el('textarea'),history=el('div','','pa-learn');
     if(gap){
       body.append(el('p',s.name+' · '+ctx().gang+'º terno · '+(gap.b-gap.a)/minute+' min sem movimentos no N4. Confira se houve parada e se o tempo já foi lançado.'));
+      if(gap.detail)body.append(el('p',gap.detail,'pa-preview'));
+      if(gap.hint)body.append(el('p',gap.hint+' Ajuste o início e o fim conforme a parada real.'));
       code.add(new Option('Selecione o motivo',''));
     }
     for(const c of stops)code.add(new Option(c+' · '+E.descriptions[c],c));
@@ -395,11 +442,20 @@
     const start=input('time',hh(new Date(time).getUTCHours())+':00'),end=input('time','');
     if(gap){start.value=hhmm(gap.a);end.value=hhmm(gap.b);}
     const times=el('div','','pa-flex'),gangs=el('div','','pa-flex'),replace=input('checkbox','yes');
-    const boxes=Array.from({length:s.gangs},(_,i)=>{
+    const boxes=Array.from({length:5},(_,i)=>{
       const cb=input('checkbox',String(i+1));cb.checked=i+1===ctx().gang;
       gangs.append(label((i+1)+'º terno ',cb));return cb;
     });
-    if(s.gangs>1)gangs.append(btn('Todos',()=>{for(const b of boxes)b.checked=true;invalidate();}));
+    gangs.append(btn('Ternos em uso',()=>{
+      const r={...ctx(),...sc()},active=new Set([r.gang]);
+      for(const row of window.vosExport.records(s))if(row.date===r.date&&row.shift===r.shift&&window.vosStatement.requested(row,true,s))active.add(row.gang);
+      for(const b of boxes){
+        const gang=+b.value,slot={...r,gang};
+        const assigned=E.equipmentFor({equipment:s.equipment?.[gang-1]},A.keyOf(slot));
+        b.checked=active.has(gang)||window.vosStatement.requested(slot,!!assigned,s);
+      }
+      invalidate();
+    }));
     times.append(label('Início · '+A.dateLabel(time),start),label('Fim',end));
     const preview=el('div','','pa-preview');
     body.append(label('Paralisação',code));
@@ -453,6 +509,6 @@
   document.addEventListener('click',e=>{if(!extras.contains(e.target))extras.open=false;});
   extras.onkeydown=e=>{if(e.key==='Escape'){extras.open=false;extras.firstChild.focus();e.stopPropagation();}};
   commands.append(btn('Registrar intervalo',()=>stopDialog(),'pa-primary'),
-    btn('Importar MoveEvent',()=>window.vosAutomatic.open(ctx().id,true)),next,extras);
-  window.vosAssistant={guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
+    next,extras);
+  window.vosAssistant={movementGaps,stopDialog,guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
 })();

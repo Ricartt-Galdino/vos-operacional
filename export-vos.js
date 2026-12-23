@@ -227,6 +227,14 @@
   heading.append(title,exit);
   controls.append(btn('Voltar ao VOS',close),download);
   dialog.append(heading,el('p','Escolha a base ou um VOS em andamento. O arquivo fica neste navegador. Só os campos vazios recebem dados.'),field('Navio',shipSelect),field('Planilha VOS (.xlsm)',picker),options,status,preview,controls);
+  const audit=el('details','','deck-precheck');
+  picker.parentElement.before(audit);
+  function precheck(origin){
+    const s=ship();audit.hidden=!s;
+    if(!s)return;
+    const list=window.vosDeck.checklist(s,origin,close);
+    audit.replaceChildren(el('summary','Revisão antes da exportação · '+list.dataset.total+' itens'),list);
+  }
   document.body.append(dialog);
   let book,prepared,version=0;
   const clear=()=>{prepared=null;preview.replaceChildren();download.disabled=true;status.textContent='';};
@@ -256,6 +264,7 @@
         if(!date.value)return;
       }
       const p=plan(book,vessel,rows,date.value,+shift.value,enable.checked);
+      precheck(A.stamp({date:date.value,shift:+shift.value,hour:0}));
       const intro=el('strong',p.hours+(p.hours===1?' horário':' horários')+' · '+p.log.length+' campos a gravar · '+p.preserved.length+' preservados');
       preview.append(intro);
       if(book.shift||norm(book.main.values.C4))preview.append(el('p','VOS em andamento. Confira a data do primeiro período antes de baixar.'));
@@ -296,7 +305,7 @@
       book=next;update(true);
     }catch(e){if(token===version)status.textContent=e.message;}
   };
-  shipSelect.onchange=()=>{if(book)version++;update(true);};
+  shipSelect.onchange=()=>{if(book)version++;precheck();update(true);};
   for(const control of [date,shift,enable])control.onchange=()=>{version++;update();};
   document.getElementById('nav-export').onclick=()=>{
     clear();picker.value='';options.hidden=true;shipSelect.replaceChildren();
@@ -304,6 +313,7 @@
     const id=window.getGangPhraseContext()?.id;
     if(id&&A.fleet().some(s=>s.id===id))shipSelect.value=id;
     if(!ship())status.textContent='Cadastre um navio e preencha seus horários primeiro.';
+    precheck();audit.open=!!audit.querySelector('.deck-issue:not(.deck-vessel)');
     dialog.showModal();dialog.scrollTop=0;
   };
   dialog.onclose=()=>{version++;book=prepared=null;picker.value='';};

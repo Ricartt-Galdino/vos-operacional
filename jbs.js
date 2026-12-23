@@ -3,7 +3,7 @@
   const host=document.getElementById('ships-view'),cards=document.getElementById('ship-cards');
   const list=document.getElementById('ship-suggestions');
   const known=[...list.options].map(o=>o.value);
-  host.querySelector('.subtitle').textContent='Escolha o navio. Defina os ternos e os equipamentos em Preenchimento.';
+  host.querySelector('.subtitle').textContent='Selecione um navio para continuar ou inicie uma nova operação.';
   const box=document.createElement('section');box.className='jbs-list';
   box.innerHTML='<header><strong>Praticagem · JBS</strong><small role="status"></small><button>Atualizar</button></header><div class="jbs-options"></div><details><summary>Colar tabela da Praticagem</summary><textarea aria-label="Tabela da Praticagem" placeholder="Copie as tabelas de Navios Atracados e Manobras previstas e cole aqui."></textarea><button>Usar tabela</button></details>';
   cards.after(box);

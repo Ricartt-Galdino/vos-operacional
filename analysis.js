@@ -68,7 +68,7 @@
     if(preview)for(const [key,row] of preview){texts[key]=row.text;manual[key]=row.values;}
     let later=false;
     const add=r=>entries.set(keyOf(r),r);
-    for(let gang=1;gang<=ship.gangs;gang++)for(let hour=0;hour<6;hour++)add({...schedule,gang,hour,id:ship.id});
+    for(let gang=1;gang<=5;gang++)for(let hour=0;hour<6;hour++)add({...schedule,gang,hour,id:ship.id});
     for(const key of new Set([...Object.keys(texts),...Object.keys(manual),...Object.keys(options.extra||{})])){
       if(!texts[key]?.trim()&&!Object.keys(manual[key]||{}).length&&!options.extra?.[key])continue;
       const r=decode(key);if(!r||!active.has(r.id))continue;
@@ -80,10 +80,6 @@
       const r=decode(key);
       if(!r||r.id!==ship.id||!Object.values(parts).some(p=>p?.done))continue;
       if(stamp(r)<end)add(r);else later=true;
-    }
-    // Keep closed gangs in their recorded shifts, without creating future work.
-    for(const gang of new Set([...entries.values()].filter(r=>r.id===ship.id&&r.gang>ship.gangs&&stamp(r)>=start).map(r=>r.gang))){
-      for(let hour=0;hour<6;hour++)add({...schedule,gang,hour,id:ship.id});
     }
     // Fill only shifts with evidence of work. Never infer an entire missing shift.
     if(final)for(const r of [...entries.values()]){
@@ -152,6 +148,8 @@
       const problem=(rule,msg,code,field)=>flag(r,'error',rule,msg,code,field);
       const warn=(rule,msg,code,field)=>flag(r,'warn',rule,msg,code,field);
       const mistakes=new Set();
+      if(r.data&&window.vosStatement&&!window.vosStatement.requested(r,true,ship))warn('not-requested','Lançamento em período NOT REQUESTED. Confira o REQ.');
+      if(r.data&&equipment&&window.gangHours&&!window.gangHours.driverAt(r))warn('driver','Falta informar o operador (DRIVER).');
       for(const code of row.invalid)problem('invalid',code+' com valor inválido.',code,code);
       for(const code of row.missingTimes)problem('missing-time',code+' sem tempo preenchido.',code,code);
       for(const code of row.missingPhrases)problem('missing-phrase',code+' com tempo e sem frase.',code,code);

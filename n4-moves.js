@@ -94,7 +94,7 @@
       }
       const time=Math.floor(t/hour)*hour;
       const possible=[];
-      for(let gang=1;gang<=ship.gangs;gang++){
+      for(let gang=1;gang<=5;gang++){
         const r=P.period(ship.id,gang,time),key=A.keyOf(r);
         const assigned=E.equipmentFor({id:ship.id,gang,equipment:ship.equipment?.[gang-1]||''},key);
         const choice=assignments?.get(crane);

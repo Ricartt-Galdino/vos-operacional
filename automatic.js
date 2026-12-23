@@ -55,7 +55,7 @@
     const gangs=new Set();
     for(const t of c.times){
       const ids=[];
-      for(let g=1;g<=ship.gangs;g++)if(current(ship,P.period(ship.id,g,t))===c.eq)ids.push(g);
+      for(let g=1;g<=5;g++)if(current(ship,P.period(ship.id,g,t))===c.eq)ids.push(g);
       if(!c.eq||ids.length!==1)return '';
       gangs.add(ids[0]);
     }
@@ -68,13 +68,13 @@
     let last=0,gang=0;
     for(const [key,list] of Object.entries(events)){
       const r=A.decodeKey(key);
-      if(r?.id!==ship.id||r.gang>ship.gangs||!list.some(e=>e.eq===c.eq))continue;
+      if(r?.id!==ship.id||r.gang>5||!list.some(e=>e.eq===c.eq))continue;
       const t=A.stamp(r);
       if(t>first||first-t>6*hour||t<last)continue;
       gang=t===last&&gang!==r.gang?0:r.gang;last=t;
     }
     if(!gang)return '';
-    for(const t of c.times)for(let n=1;n<=ship.gangs;n++){
+    for(const t of c.times)for(let n=1;n<=5;n++){
       const eq=current(ship,P.period(ship.id,n,t));
       if(eq&&(n===gang?eq!==c.eq:eq===c.eq))return '';
     }
@@ -99,7 +99,7 @@
     for(const k of result.touched){
       if(keys.has(k))continue;
       const r=stampKey(k),events=data.events[k],eq=events[0].eq;
-      if(!r||r.gang>ship.gangs||!used.has(eq))continue;
+      if(!r||r.gang>5||!used.has(eq))continue;
       groups.push({r,eq,events,values:data.values[k]||{},load:count(events,'LOAD'),disch:count(events,'DISCH'),added:0});
     }
     groups.sort((a,b)=>a.r.time-b.r.time||a.r.gang-b.r.gang);
@@ -114,6 +114,26 @@
       if(was&&was!==g.eq){g.conflict=true;g.notes.push('Trocar '+equipment(was)+' nesta hora');}
       if(g.conflict&&g.added)g.notes.push('Substitui LOAD '+(g.values.LOAD??'—')+' e DISCH '+(g.values.DISCH??'—'));
       g.selected=!g.blocked&&!g.conflict;
+    }
+    const savedHours=new Map();
+    for(const [key,list] of Object.entries(data.events)){
+      const r=stampKey(key);
+      if(!r||r.id!==ship.id)continue;
+      for(const e of list)savedHours.set(e.eq+'@'+r.time,r.gang);
+    }
+    for(const g of groups){
+      const prior=data.events[g.r.key]||[];
+      const previousGang=savedHours.get(g.eq+'@'+g.r.time);
+      if(previousGang&&previousGang!==g.r.gang&&g.added){
+        g.selected=false;
+        g.blocked=equipment(g.eq)+' já tem movimentos no '+previousGang+'º terno nesta hora. Confira o vínculo antes de atualizar.';
+      }
+      const differences=['LOAD','DISCH'].filter(k=>Number(g.values[k]??0)!==count(prior,k));
+      if(prior.length&&differences.length){
+        g.conflict=true;g.selected=false;
+        g.notes.push('VOS diferente do N4 anterior · '+differences.map(k=>k+' '+(g.values[k]??'—')+' no VOS / '+count(prior,k)+' no N4').join(' · '));
+      }
+      if(prior.length&&g.added)g.notes.push('Atualização · '+prior.length+' anteriores + '+g.added+' novos');
     }
     infer(ship,result);
     const resolve=A.bayFor(ship.id);
@@ -233,7 +253,7 @@
       if(changes.size)d.timeline[id]={...timeline,changes:[...changes].sort((a,b)=>a[0]-b[0]).map(([time,equipment])=>({time,equipment}))};
     }
     for(const g of chosen){
-      for(let gang=1;gang<=ship.gangs;gang++){
+      for(let gang=1;gang<=5;gang++){
         if(gang===g.r.gang)continue;
         const other=slots.get(JSON.stringify([ship.id,gang]))?.get(g.r.time);
         if((other?.eq??current(ship,{...g.r,gang}))===g.eq)
@@ -284,27 +304,46 @@
   }
   const dateTime=t=>A.dateLabel(t)+' · '+clock(t);
   const color=['','#2563eb','#168645','#bd6604','#8544bf','#087d8e'];
-  let version=0,requestedShip='',adjustFleet;
+  let version=0,requestedShip='';
   window.vosAutomatic.open=(id,pick=false)=>{
     requestedShip=id;
     window.showVosView('automatic');window.scrollTo({top:0});
     if(pick)page.querySelector('.af-file input')?.click();
   };
+  // Reuse the MoveEvent preview in place. Keep the current ship, gang
+  // and schedule mounted behind it, including unsaved choices in the sheet.
+  const drawer=el('dialog','','deck-import'),anchor=document.createComment('N4');
+  drawer.setAttribute('aria-label','Atualizar movimentos N4');
+  page.before(anchor);document.body.append(drawer);
+  const back=btn('← Voltar ao preenchimento',()=>drawer.close());
+  drawer.append(back);
+  function restore(){
+    if(page.parentNode!==drawer)return;
+    version++;anchor.after(page);page.hidden=true;
+    window.dispatchEvent(new CustomEvent('vos-analysis-ship',{detail:''}));
+    P.refresh();
+  }
+  drawer.addEventListener('close',restore);
+  window.vosAutomatic.inline=id=>{
+    requestedShip=id;drawer.append(page);page.hidden=false;
+    start();drawer.showModal();drawer.scrollTop=0;
+  };
   function start(){
-    adjustFleet=null;
+
     const generation=++version;
     const fleet=A.fleet();
     const head=el('div','','af-head'),title=el('div');
-    title.append(el('small','OPERAÇÃO PORTUÁRIA  /  N4'),el('h1','Preencher automático'));
+    title.append(el('small','OPERAÇÃO PORTUÁRIA  /  N4'),el('h1','Importar N4'));
     head.append(title);page.replaceChildren(head);
     if(!fleet.length){
       const empty=el('div','','af-box');
-      empty.append(el('strong','Cadastre um navio e os ternos antes de importar.'),btn('Ir para Navios',()=>window.showVosView('ships'),'af-primary'));
+      empty.append(el('strong','Cadastre um navio antes de importar.'),btn('Ir para Navios',()=>window.showVosView('ships'),'af-primary'));
       page.append(empty);return;
     }
-    const active=requestedShip||document.getElementById('global-ship-select').value||P.ship()?.id;
+    const active=(page.parentNode===drawer?P.ship()?.id:'')||requestedShip||document.getElementById('global-ship-select').value||P.ship()?.id;
     requestedShip='';
     const picker=select(fleet.map(s=>[s.id,s.name]),fleet.find(s=>s.id===active)?.id||fleet[0].id,'Navio');
+    picker.disabled=drawer.open||page.parentNode===drawer;
     head.append(label('Navio',picker));
     const source=el('div','','af-box af-file'),intro=el('div'),file=el('input'),status=el('div','','af-error');
     file.type='file';file.multiple=true;file.accept='.xlsx,.xlsm';file.hidden=true;
@@ -321,7 +360,7 @@
     let input,loadId=0,activeId;
     const applied=new Set(),drafts=new Map();
     function render(keepLinks=false){
-      adjustFleet=null;
+
       const ship=fleet.find(s=>s.id===picker.value);
       window.dispatchEvent(new CustomEvent('vos-analysis-ship',{detail:ship.id}));
       if(!input)return;
@@ -329,18 +368,18 @@
       if(!keepLinks){activeId=cranes[0].id;applied.clear();drafts.clear();}
       const panel=el('section','','af-box'),grid=el('div','','af-cranes'),review=el('div');
       const h=el('div','','af-head');
-      h.append(el('h2','Escolha o equipamento'),el('span',ship.name+' · '+ship.gangs+(ship.gangs===1?' terno':' ternos')));
+      h.append(el('h2','Escolha o equipamento'),el('span',ship.name));
       const tabs=el('div','','af-picker');
       panel.append(h,tabs,grid);content.replaceChildren(panel,review);
-      const choices=[['','Escolher terno'],...Array.from({length:ship.gangs},(_,i)=>[i+1,(i+1)+'° TERNO']),['auto','Seguir horários do VOS'],['skip','Ignorar equipamento']];
+      const choices=[['','Escolher terno'],...Array.from({length:5},(_,i)=>[i+1,(i+1)+'° TERNO']),['auto','Seguir horários do VOS'],['skip','Ignorar equipamento']];
       const active=input.cranes.get(activeId);
       function switchTo(id){
-        activeId=id;render(true);window.scrollTo({top:0});
+        activeId=id;render(true);if(drawer.open)drawer.scrollTop=0;else window.scrollTo({top:0});
       }
       let previous={};
       try{previous=JSON.parse(localStorage.getItem('vos-n4-moves-v1')||'{}');}catch{}
       for(const c of cranes){
-        if(!keepLinks||Number(c.gang)>ship.gangs)c.gang=matches(ship,c)||recentGang(ship,c,previous);
+        if(!keepLinks||Number(c.gang)>5)c.gang=matches(ship,c)||recentGang(ship,c,previous);
         const tab=btn('',()=>{if(c!==active)switchTo(c.id);});
         tab.setAttribute('aria-pressed',String(c===active));
         tab.dataset.crane=c.id;
@@ -357,20 +396,7 @@
         gang.onchange=()=>{c.gang=gang.value;refresh();run();};
         refresh();box.append(meta,eq,gang);grid.append(box);
       }
-      const adjust=btn('Ajustar quantidade de ternos',()=>{
-        const card=[...document.querySelectorAll('#ship-cards .ship-card')].find(n=>n.dataset.ship===ship.id);
-        const dialog=document.getElementById('gang-dialog');
-        if(!card||!dialog)return;
-        adjustFleet=()=>{
-          const updated=A.fleet().find(s=>s.id===ship.id);
-          if(!updated||updated.name!==ship.name){start();return;}
-          ship.gangs=updated.gangs;
-          render(true);
-        };
-        dialog.addEventListener('close',()=>{adjustFleet=null;},{once:true});
-        card.querySelector('.configure-ship').click();
-      },'af-link-btn');
-      panel.append(adjust);
+
       function run(){
         review.replaceChildren();status.textContent='';
         if(!active.gang||active.gang==='skip'){
@@ -384,7 +410,7 @@
           const previous=drafts.get(token);
           for(const g of result.groups){
             const prior=previous?.get(g.r.key);
-            if(!prior||g.blocked||prior.blocked)continue;
+            if(!prior||g.blocked||prior.blocked||g.conflict&&!prior.conflict)continue;
             g.selected=prior.selected;
             if(g.start)g.setStart=prior.setStart;
             for(const a of g.actions){
@@ -438,6 +464,13 @@
     const addedEvents=groups.flatMap(g=>g.added?g.events.filter(e=>!result.plan.data.events[g.r.key]?.includes(e)):[]);
     summary.textContent='Novos movimentos · Carga '+count(addedEvents,'LOAD')+' · Descarga '+count(addedEvents,'DISCH')+'    /    '+duplicates+' repetidos';
     if(!groups.length){box.append(el('div','Nenhum movimento disponível para estes vínculos.','af-prompt'));return;}
+    const conflicts=groups.filter(g=>g.conflict||g.blocked);
+    const repeated=groups.filter(g=>!g.added&&!g.conflict&&!g.blocked).length;
+    const delta=el('div','','deck-delta');
+    delta.append(el('b',addedEvents.length?'+'+addedEvents.length+' novos':'Nenhum movimento novo'));
+    if(repeated)delta.append(el('span',repeated+(repeated===1?' horário já importado':' horários já importados')));
+    if(conflicts.length)delta.append(el('strong',conflicts.length+' para conferir'),el('span','Divergências ficam desmarcadas. Confira antes de substituir valores.'));
+    box.append(delta);
     const note=el('div','O percurso aparece apenas para conferência. Confira os translados e informe quantas tampas foram movimentadas, se houver.','af-note');
     box.append(note);
     const footer=el('div','','af-bottom'),total=el('div'),error=el('div','','af-error');
@@ -449,14 +482,14 @@
         done.append(el('h2',ship.name+' · '+rows.length+(rows.length===1?' linha atualizada':' linhas atualizadas')),
           el('span','Dados salvos neste navegador. Abra um horário para continuar o preenchimento.'));
         const links=el('div','','af-shortcuts');
-        const first=rows.find(g=>g.r.gang===P.ship()?.gang&&P.ship()?.id===ship.id)||rows[0];
+        const first=rows.at(-1);
         done.append(btn('Continuar · '+P.name(first.r)+' →',()=>R.open(ship,first.r),'af-primary'));
         for(const g of rows){
           const link=btn(P.name(g.r)+' · '+equipment(g.eq)+' →',()=>R.open(ship,g.r));
           link.style.setProperty('--gang',color[g.r.gang]);links.append(link);
         }
-        done.append(links,btn('Nova importação',()=>window.vosAutomatic.open(ship.id,true)));
-        root.replaceChildren(done);onApplied(done);window.scrollTo({top:0});
+        done.append(links,btn('Nova importação',()=>page.querySelector('.af-file input')?.click()));
+        root.replaceChildren(done);onApplied(done);if(drawer.open)drawer.scrollTop=0;else window.scrollTo({top:0});
       }catch(e){error.textContent=e.message;}
     },'af-primary');
     const hatches=[];
@@ -485,7 +518,7 @@
     footer.append(total,submit);
     const grid=el('div','','af-grid');
     const prior=new Set(groups.filter(g=>!g.added&&!g.blocked&&!g.notes.length&&!g.actions.length));
-    if(prior.size&&prior.size<groups.length){
+    if(prior.size){
       const showAll=check(false,'Mostrar horas sem novos movimentos',on=>{
         for(const node of grid.querySelectorAll('.af-previous'))node.hidden=!on;
         for(const day of grid.querySelectorAll('.af-day')){
@@ -494,7 +527,7 @@
           day.hidden=!n?.classList.contains('af-row');
         }
       });
-      box.append(toggle(showAll,'Mostrar horários já importados ('+prior.size+')'));
+      box.append(toggle(showAll,'Mostrar horários sem alterações ('+prior.size+')'));
       grid.classList.add('af-filter');
       grid.refreshFilter=showAll.onchange;
     }
@@ -569,6 +602,6 @@
     grid.refreshFilter?.();
     box.append(grid);root.append(error,footer);refresh();
   }
-  window.addEventListener('vos-view',e=>{if(e.detail==='automatic')start();else{version++;adjustFleet=null;}});
-  window.addEventListener('vos-fleet-updated',()=>{if(!page.hidden)(adjustFleet||start)();});
+  window.addEventListener('vos-view',e=>{if(drawer.open){drawer.close();restore();}if(e.detail==='automatic'){page.hidden=false;start();}else{version++;}});
+  window.addEventListener('vos-fleet-updated',()=>{if(!page.hidden)start();});
 })();

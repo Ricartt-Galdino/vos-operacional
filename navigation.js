@@ -7,13 +7,13 @@
   const ships=document.createElement('section');ships.id='ships-view';ships.hidden=true;main.querySelector('footer').before(ships);
   const phraseElements=[$('accent-strip'),main.querySelector('.title'),main.querySelector('.phrase-panel'),$('phrase-side-tab')];
   const sideContext=document.createElement('div');sideContext.id='sidebar-context';document.querySelector('#main-sidebar nav').after(sideContext);
-  const lastGangByShip=new Map();let activeContext=null,analysisShip='';
+  let activeContext=null,analysisShip='';
   const resumeKey='vos-last-work-v1';
   function lastWork(){
     try{
       const r=JSON.parse(localStorage.getItem(resumeKey));
       const s=window.vosAnalysis?.fleet().find(s=>s.id===r?.id);
-      if(s&&r.gang<=s.gangs&&window.vosAnalysis.decodeKey(window.vosAnalysis.keyOf(r)))return {s,r};
+      if(s&&r.gang<=5&&window.vosAnalysis.decodeKey(window.vosAnalysis.keyOf(r)))return {s,r};
     }catch{}
   }
   function displayResume(){
@@ -21,56 +21,47 @@
     const last=lastWork();button.hidden=!last;
     if(!last)return;
     const {s,r}=last,a=window.vosAnalysis;
-    button.textContent='Retomar '+s.name+' · '+r.gang+'° terno · '+a.dateLabel(a.stamp(r))+' · '+a.label(a.stamp(r))+' →';
+    const eq=window.vosExcel.equipmentFor({equipment:s.equipment?.[r.gang-1]},a.keyOf(r));
+    button.textContent='Retomar '+s.name+' · '+r.gang+'º terno · '+(eq?eq+' · ':'')+a.dateLabel(a.stamp(r))+' · '+a.label(a.stamp(r))+' →';
     button.onclick=()=>window.vosRecords.open(s,r);
   }
   window.addEventListener('vos-context',e=>{
     const {id,gang}=e.detail;
-    if(id&&gang)try{localStorage.setItem(resumeKey,JSON.stringify({id,gang,...window.getVosSchedule()}));}catch{}
+    if(id&&gang)try{const saved=JSON.stringify({id,gang,...window.getVosSchedule()});localStorage.setItem(resumeKey,saved);localStorage.setItem(resumeKey+':'+id,saved);}catch{}
   });
   window.addEventListener('vos-fleet-updated',displayResume);
+  window.resumeVosShip=ship=>{
+    const a=window.vosAnalysis;
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem(resumeKey+':'+ship.id));}catch{}
+    if(!saved)saved=lastWork()?.r;
+    if(saved?.id===ship.id&&a.decodeKey(a.keyOf(saved)))return window.vosRecords.open(ship,saved);
+    const last=window.vosExport.records(ship).at(-1);
+    window.vosRecords.open(ship,last||{...window.getVosSchedule(),gang:1});
+  };
   function renderShipShortcuts(fleet){
     if(!fleet){try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}}
-    sideContext.replaceChildren();const heading=document.createElement('small');heading.textContent='NAVIOS DA OPERAÇÃO';sideContext.append(heading);
-    const activeShips=Array.isArray(fleet?.ships)?fleet.ships.slice(0,fleet.count):[];
-    if(!activeShips.length){const empty=document.createElement('span');empty.textContent='Cadastre os navios para começar';sideContext.append(empty);return;}
-    activeShips.map((ship,index)=>({ship,index}))
-      .sort((a,b)=>Number(b.ship.berth||-1)-Number(a.ship.berth||-1))
-      .forEach(({ship,index})=>{
-      const card=document.createElement('div');card.className='sidebar-ship';card.dataset.shipId=ship.id;const active=(analysisShip||activeContext?.id)===ship.id;card.classList.toggle('selected',active);
-      const remembered=lastGangByShip.get(ship.id)||1;const gang=Math.min(remembered,ship.gangs);
-      const open=(n)=>{if(!ship.name.trim()){show('ships');document.getElementById('ship-name-'+index)?.focus();return;}window.openGangPhrases({id:ship.id,name:ship.name.trim(),gang:n,equipment:ship.equipment?.[n-1]||''});};
-      const button=document.createElement('button');button.className='sidebar-ship-open';const name=document.createElement('strong');name.textContent=ship.name.trim()||'Nome do navio '+(index+1);const hint=document.createElement('span');hint.className='sidebar-ship-status';hint.textContent=active?'Atual':'Abrir →';button.setAttribute('aria-label','Abrir '+(ship.name.trim()||'Navio '+(index+1))+' · '+gangLabel(gang));
-      const berth=document.createElement('span');
-      berth.className='sidebar-berth';
-      berth.textContent=ship.berth?'BERÇO '+ship.berth:'Sem berço definido';
-      button.setAttribute('aria-label',berth.textContent+' · '+button.getAttribute('aria-label'));
-      button.append(berth,name,hint);button.addEventListener('click',()=>open(gang));card.append(button);
-      const gangs=document.createElement('div');gangs.className='sidebar-gangs';
-      for(let n=1;n<=ship.gangs;n++){
-        const item=document.createElement('button');
-        item.dataset.number=n;
-        const title=document.createElement('span');title.textContent=gangLabel(n);
-        const equipment=document.createElement('small');
-        equipment.className='sidebar-equipment';
-        const schedule=window.getVosSchedule?.();
-        const equipmentContext={id:ship.id,gang:n,equipment:ship.equipment?.[n-1]||''};
-        const equipmentKey=schedule&&JSON.stringify([ship.id,n,schedule.date,schedule.shift,schedule.hour]);
-        equipment.textContent=(equipmentKey?window.vosExcel.equipmentFor(equipmentContext,equipmentKey):equipmentContext.equipment)||'Sem equipamento';
-        item.append(title,equipment);
-        item.setAttribute('aria-label',(ship.name||'Navio '+(index+1))+' · '+gangLabel(n)+' · '+equipment.textContent);
-        if(active&&!analysisShip&&activeContext?.gang===n)item.setAttribute('aria-current','true');
-        item.addEventListener('click',()=>open(n));gangs.append(item);
+    sideContext.replaceChildren();
+    const ships=(fleet?.ships||[]).slice(0,fleet?.count).filter(s=>s.name.trim());
+    if(!ships.length)return;
+    const heading=document.createElement('small');heading.textContent='EM OPERAÇÃO';sideContext.append(heading);
+    for(const ship of ships.sort((a,b)=>Number(b.berth||0)-Number(a.berth||0))){
+      const b=document.createElement('button'),label=document.createElement('small'),name=document.createElement('strong');
+      b.className='port-link';b.dataset.shipId=ship.id;
+      const active=(analysisShip||activeContext?.id)===ship.id;
+      b.classList.toggle('selected',active);
+      label.textContent=ship.berth?'Berço '+ship.berth:'Sem berço';
+      name.textContent=ship.name;b.append(label,name);
+      if(active&&!analysisShip){
+        const info=document.createElement('span');
+        info.textContent=gangLabel(activeContext.gang)+(activeContext.equipment?' · '+activeContext.equipment:'');
+        b.append(info);
       }
-      card.append(gangs);sideContext.append(card);
-      const adjust=document.createElement('button');
-      adjust.type='button';adjust.className='sidebar-adjust-gangs';
-      adjust.textContent='Ajustar ternos';
-      adjust.onclick=()=>window.adjustVosGangs(ship.id);
-      card.append(adjust);
-    });
+      b.onclick=()=>window.resumeVosShip(ship);sideContext.append(b);
+    }
   }
-  window.addEventListener('vos-context',event=>{activeContext=event.detail;lastGangByShip.set(activeContext.id,activeContext.gang);renderShipShortcuts();});
+  window.addEventListener('vos-ship-removed',e=>{if(activeContext?.id===e.detail.id)activeContext=null;renderShipShortcuts();});
+  window.addEventListener('vos-context',event=>{activeContext=event.detail;renderShipShortcuts();});
   window.addEventListener('vos-fleet-updated',event=>renderShipShortcuts(event.detail));
   window.addEventListener('vos-equipment-updated',()=>renderShipShortcuts());
   window.addEventListener('vos-analysis-ship',event=>{
@@ -89,7 +80,7 @@
     $('overview-view').hidden=view!=='overview';
     $('learning-view').hidden=view!=='learning';
     $('automatic-view').hidden=view!=='automatic';
-    $('global-context-controls').hidden=['learning','automatic'].includes(view);
+    $('global-context-controls').hidden=['ships','learning','automatic'].includes(view);
     document.body.dataset.view=view;
     if(view==='ships')displayResume();
     if(['analysis','learning'].includes(view))$('other-tools').open=true;
@@ -107,25 +98,15 @@
   $('nav-overview').onclick=()=>{show('overview');window.scrollTo({top:0});};
   $('nav-toggle').addEventListener('click',()=>setMenu(!document.body.classList.contains('sidebar-open')));
   $('nav-backdrop').addEventListener('click',()=>setMenu(false));
-  $('nav-phrases').addEventListener('click',()=>{
-    if(analysisShip){
-      const selected=sideContext.querySelector('.sidebar-ship.selected .sidebar-ship-open');
-      if(selected){selected.click();return;}
-    }
-    const context=window.getGangPhraseContext?.();if(!context){
-    const last=lastWork();
-    if(last){window.vosRecords.open(last.s,{...last.r,...window.getVosSchedule()});return;}
-    show('ships');
-    const targets=[...document.querySelectorAll('.gang-row button[data-gang]')].filter(b=>b.closest('.ship-card').querySelector('input').value.trim());
-    if(targets.length===1)targets[0].click();
-    else if(targets.length){
-      $('ships-view').querySelector('.subtitle').textContent='Escolha abaixo o navio e o terno para abrir o preenchimento.';
-      const card=targets[0].closest('.ship-card');
-      if(card.querySelector('.ship-body').hidden)card.querySelector('.ship-toggle').click();
-      targets[0].focus();
-    }else {$('ship-name-0')?.focus();$('ship-name-0')?.reportValidity();}
-    return;
-  }if(context){let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}const ship=fleet?.ships?.slice(0,fleet.count).find(s=>s.id===context.id);if(!ship||!ship.name.trim()||context.gang>ship.gangs){show('ships');return;}window.setGangPhraseContext({...context,name:ship.name.trim(),equipment:ship.equipment?.[context.gang-1]||''});}show('phrases');});$('nav-ships').addEventListener('click',()=>show('ships'));
+  function goOperation(){
+    const fleet=window.vosAnalysis.fleet(),current=analysisShip||activeContext?.id;
+    const ship=fleet.find(s=>s.id===current)||lastWork()?.s||fleet[0];
+    if(!ship){show('ships');$('ship-name-0')?.focus();return false;}
+    window.resumeVosShip(ship);return true;
+  }
+  $('nav-phrases').onclick=goOperation;
+  $('nav-summary').onclick=()=>{if(goOperation())window.vosStatement.openMain();};
+  $('nav-ships').addEventListener('click',()=>show('ships'));
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&!document.querySelector('.ship-menu-pop:not([hidden])')&&document.body.classList.contains('sidebar-open')){setMenu(false);$('nav-toggle').focus();}});
   matchMedia('(max-width: 800px)').addEventListener('change',()=>setMenu(!mobile()));
   window.showVosView=show;

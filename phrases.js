@@ -172,7 +172,7 @@
   window.getCurrentShiftPhrases=()=>gangContext ? Array.from({length:6},(_,hour)=>hour===phraseHour ? $('phrase-result').value : (hourlyTexts[contextKey(hour)]||'')) : [];
   window.getShipShiftExport=ship=>{
     if(!gangContext || gangContext.id!==ship.id)return null;
-    return Array.from({length:ship.gangs},(_,index)=>{
+    return Array.from({length:5},(_,index)=>{
       const gang=index+1;
       const phrases=Array.from({length:6},(_,hour)=>{
         const key=JSON.stringify([ship.id,gang,phraseDate,phraseShift,hour]);
@@ -239,9 +239,9 @@
     ternoSelector.replaceChildren();if(!gangContext)return;
     const ship=window.vosAnalysis?.fleet().find(s=>s.id===gangContext.id);
     if(!ship)return;
-    for(let n=1;n<=ship.gangs;n++){
+    for(let n=1;n<=5;n++){
       const b=document.createElement('button');b.type='button';
-      b.textContent=['1ST','2ND','3RD','4TH','5TH'][n-1]+' GANG';
+      b.textContent=n+'º TERNO';b.append(document.createElement('small'));
       b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);
       b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));
       b.title=gangLabel(n);
@@ -363,7 +363,7 @@
     if(!$('analysis-view').hidden||!$('overview-view').hidden)return;
     let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}
     const ship=fleet?.ships?.find(s=>s.id===event.target.value);
-    if(ship)window.openGangPhrases({id:ship.id,name:ship.name,gang:1,equipment:ship.equipment?.[0]||''});
+    if(ship)window.resumeVosShip(ship);
   });
   renderGlobalShips();
   window.addEventListener('vos-fleet-updated',renderGlobalShips);
@@ -490,7 +490,7 @@
   summaryDrawer.append(closeSummary,summaryPanel);
   section.append(summaryDrawer);let summaryScope='hour';
   const summaryButton=document.createElement('button');
-  summaryButton.type='button';summaryButton.textContent='Resumo';summaryButton.id='open-summary';
+  summaryButton.type='button';summaryButton.textContent='Ocorrências';summaryButton.id='open-summary';
   summaryButton.setAttribute('aria-haspopup','dialog');summaryButton.setAttribute('aria-controls',summaryDrawer.id);
   summaryButton.onclick=()=>{summaryDrawer.showModal();summaryDrawer.scrollTop=0;};
   schedule.append(summaryButton);
