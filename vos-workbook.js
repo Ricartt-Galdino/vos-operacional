@@ -65,10 +65,12 @@
   function cells(doc,strings){
     const result=Object.create(null),errors=new Set();
     for(const row of nodes(doc,'row')){
-      if(+row.getAttribute('r')>159)continue;
+      const number=+row.getAttribute('r');
+      if(number>318)continue;
       for(const c of row.children){
         if(c.localName!=='c')continue;
         const addr=c.getAttribute('r'),type=c.getAttribute('t')||'n';
+        if(number>159&&addr!=='I'+number&&addr!=='AH'+number)continue;
         if(!/^[A-Z]{1,2}\d{1,3}$/.test(addr))continue;
         const raw=nodes(c,'v')[0]?.textContent;
         if(type==='inlineStr')result[addr]=rich(c);
@@ -145,7 +147,19 @@
         if(counts.unknown||(+values.HCM||0)!==counts.opened+counts.closed)issues.push('confira as tampas e bays');
         if((+values.GBM||0)!==counts.gbm)issues.push('confira as gearboxes');
         if(text&&!Object.keys(counts.codes).length)issues.push('observação livre, confira o histórico');
-        rows.push({gang,block,hour:i,n,values,text,equipment,after:valid(second)?second:'',issues,invalid});
+        // AM already applies FIRST/LAST CNTR, crane continuity across gangs
+        // and ENTROU/SAIU/TROCA. R (GUT) is a different deduction.
+        const mph={outside:Math.round((Number(c['AM'+n])||0)*1440),
+          load2:Number(c['AK'+n])||0,disch2:Number(c['AL'+n])||0};
+        if(second&&str(c['AH'+n]).toUpperCase()==='TROCA'){
+          mph.second=second;
+          mph.share=c['AH'+(159+n)];
+        }
+        if(errors.has('I'+(159+n))||['AM','AK','AL'].some(col=>errors.has(col+n))){
+          mph.error=true;
+          issues.push('MPH indisponível · erro de fórmula no Excel');
+        }
+        rows.push({gang,block,hour:i,n,values,text,equipment,mph,after:valid(second)?second:'',issues,invalid});
       }
     }
     const start=[1,7,13,19].includes(shift)?shift:0;

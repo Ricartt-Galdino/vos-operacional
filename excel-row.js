@@ -456,7 +456,7 @@
     currentKey=key;
     activeContext={...context,equipment:equipmentFor(context,key)};activeText=text;activeTotal=total;
     phraseCodes = new Set(Object.keys(total.codes));
-    if(!panel.isConnected)section.querySelector('.occurrence-summary').before(panel);
+    if(!panel.isConnected)section.querySelector('#summary-drawer').before(panel);
     panel.querySelector('.excel-context-ship').textContent=context.name;
     panel.querySelector('.excel-context-gang').textContent=window.vosGangLabel?.(context.gang)||`${context.gang}° TERNO`;
     if(hour)panel.querySelector('.excel-context-hour').textContent=hour;
@@ -536,6 +536,15 @@
     if(changed)persist(basisKey,bases);
   };
   window.vosExcel.importBasis=equipment=>({equipment,rates:{...rates},imported:true});
+  window.vosExcel.mphData=key=>bases[key]?.mph;
+  window.vosExcel.saveMph=(key,mph)=>{
+    if(key!==currentKey)return false;
+    bases[key]={...basis(activeContext,key,true),mph};
+    const ok=persist(basisKey,bases);
+    if(!ok)accept(basisKey,read(basisKey));
+    window.dispatchEvent(new Event('vos-rates-updated'));
+    return ok;
+  };
   window.vosExcel.isImported=key=>Boolean(bases[key]?.imported);
   window.vosExcel.copyFields=Object.fromEntries(groups.map(g=>[g.button.dataset.copyBlock,g.fields]));
   window.vosExcel.applyImport=(values,history,timelines)=>{

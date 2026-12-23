@@ -221,6 +221,58 @@
     if(!list.length)body.append(el('p','Nenhuma pendência para este terno nesta escala.'));
     else actions.append(btn('Ir à primeira →',()=>body.firstElementChild.click(),'pa-primary'));
   }
+  const trail=el('div','','gang-bay-trail');
+  function showBays(model,r,initial){
+    const list=document.querySelector('.phrase-panel .period-strip');
+    if(!list)return;
+    if(list.nextElementSibling!==trail)list.after(trail);
+    const normalize=A.bayFor(r.id),steps=[];
+    function push(bay,row){
+      if(!bay||steps.at(-1)?.bay===bay)return;
+      steps.push({bay,row});
+    }
+    let uncertain=false;
+    for(const row of model.records){
+      if(row.gang!==r.gang||row.time>r.time||!row.data)continue;
+      const events=row.n4.filter(e=>e.bay&&e.eq===row.equipment).sort((a,b)=>a.t-b.t);
+      const places=[...new Set([...row.places].map(normalize).filter(Boolean))];
+      const path=[];
+      for(const {from,to} of row.routes){
+        if(path.at(-1)!==from)path.push(from);
+        path.push(to);
+      }
+      const observed=events.map(e=>normalize(e.bay)).filter((b,i,a)=>b&&b!==a[i-1]);
+      let matched=0;
+      for(const bay of path)if(observed[matched]===bay)matched++;
+      if(observed.length&&matched!==observed.length){
+        if(path[1]===observed[0])push(path[0],row);
+        for(const bay of observed)push(bay,row);
+        uncertain=false;
+      }else if(path.length){
+        for(const bay of path)push(bay,row);
+        uncertain=row.routes.some((move,i)=>i&&move.from!==row.routes[i-1].to);
+      }else if(places.length){
+        uncertain=places.length>1;
+        push(places.join(' / '),row);
+      }
+    }
+    const end=A.label(r.time);
+    const signature=JSON.stringify([r.key,initial,uncertain,steps.map(x=>[x.bay,x.row.time,x.row.equipment])]);
+    if(trail.dataset.signature===signature)return;
+    trail.dataset.signature=signature;
+    trail.replaceChildren(el('strong','Bays · '+r.gang+'º terno'));
+    if(!steps.length)trail.append(el('span',initial?'Inicial · '+initial:'Sem bay registrada'));
+    steps.forEach(({bay,row},i)=>{
+      if(i)trail.append(el('span','→','bay-arrow'));
+      const last=i===steps.length-1;
+      const chip=el('span',bay+(last?(uncertain?' · conferir ordem':' · última'):''));
+      chip.title=row.date.split('-').reverse().join('/')+' · '+A.label(row.time)+' · '+row.equipment;
+      if(last&&!uncertain)chip.className='bay-last';
+      trail.append(chip);
+    });
+    trail.append(el('small','Até '+end));
+    trail.scrollLeft=trail.scrollWidth;
+  }
   function refresh(){
     const s=ship();if(!s||document.querySelector('.phrase-panel').hidden)return;
     const m=A.analyze(s,sc()),o=A.throughHour(s,sc()).overview,r=m.current.find(x=>x.key===key());
@@ -228,6 +280,7 @@
     const location=o.lastKnown.get(r.equipment),pos=location?.bay,open=o.hatch.bays.filter(b=>b.open);
     const plan=Object.entries(window.vosPlan.bays(s.id)||{}).find(([bay])=>+bay===+pos)?.[1];
     const initial=A.bayFor(s.id)(m.options.positions?.[r.equipment]);
+    showBays(m,r,initial);
     const crane=r.equipment||'Sem equipamento';
     const current=location?.record?' · Bay '+pos:o.uncertain.has(r.equipment)?' · Conferir bay':initial&&!pos?' · Bay atual desconhecida':'';
     const start=btn(initial?'Bay inicial · '+initial:'Definir bay inicial',()=>A.openInitialBays(s,r.equipment),'pa-start');
@@ -248,6 +301,12 @@
     const events=window.vosMoves?.summary(r,m.records);
     if(events)context.append(events);
     guideMoves(r,m.records,open,A.bayFor(s.id));
+    const otherBays=[...context.querySelectorAll('[data-close-bay]')].filter(b=>b.dataset.closeBay!==pos);
+    if(otherBays.length>1){
+      const details=el('details','','other-hatches');
+      details.append(el('summary','Tampas abertas em '+otherBays.length+' bays'),...otherBays);
+      context.append(details);
+    }
     const items=pending(m,r.gang);
     next.textContent='Pendências · '+items.length;
     next.hidden=!items.length;

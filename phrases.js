@@ -459,7 +459,24 @@
   }
   const summaryPanel=document.createElement('section');summaryPanel.className='occurrence-summary';summaryPanel.setAttribute('aria-label','Resumo de ocorrências');
   summaryPanel.innerHTML='<div class="summary-top"><div><h3>Resumo de ocorrências</h3><div id="summary-context"></div></div><div class="summary-scope" role="group" aria-label="Período do resumo"><button id="summary-hour" type="button" aria-pressed="true">Esta hora</button><button id="summary-shift" type="button" aria-pressed="false">Escala inteira</button></div></div><div id="occurrence-totals"></div><div id="occurrence-codes"></div><div id="summary-copy-status" role="status" aria-live="polite"></div><textarea id="summary-copy-manual" aria-label="Valores HCM e HCT para copiar" hidden readonly></textarea>';
-  section.append(summaryPanel);let summaryScope='hour';
+  const summaryDrawer=document.createElement('dialog');
+  summaryDrawer.id='summary-drawer';
+  summaryDrawer.setAttribute('aria-label','Resumo de ocorrências');
+  const closeSummary=document.createElement('button');
+  closeSummary.type='button';closeSummary.textContent='Fechar ×';closeSummary.className='summary-dismiss';
+  closeSummary.onclick=()=>summaryDrawer.close();
+  summaryDrawer.onclick=e=>{
+    if(e.target!==summaryDrawer)return;
+    const rect=summaryDrawer.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>rect.right)summaryDrawer.close();
+  };
+  summaryDrawer.append(closeSummary,summaryPanel);
+  section.append(summaryDrawer);let summaryScope='hour';
+  const summaryButton=document.createElement('button');
+  summaryButton.type='button';summaryButton.textContent='Resumo';summaryButton.id='open-summary';
+  summaryButton.setAttribute('aria-haspopup','dialog');summaryButton.setAttribute('aria-controls',summaryDrawer.id);
+  summaryButton.onclick=()=>{summaryDrawer.showModal();summaryDrawer.scrollTop=0;};
+  schedule.append(summaryButton);
   function hatchExcelValues(count,rate=window.vosExcel.hatchRate(gangContext),minutes=count*rate){
     const time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     return {time,plain:count+'\t'+time,html:'<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body><table><tr><td x:num="'+count+'">'+count+'</td><td x:num="'+(minutes/1440)+'" style="mso-number-format: \'[h]:mm\';">'+time+'</td></tr></table></body></html>'};
@@ -545,10 +562,12 @@
   }
   const movementTotal=values=>(values.LOAD||0)+(values.DISCH||0);
   function openSummaryHour(index) {
+    if(summaryDrawer.open)summaryDrawer.close();
     if(index!==phraseHour)switchHour(phraseDate,phraseShift,index);
     $('phrase-hours').querySelector('[aria-pressed=true]')?.focus();
   }
   function reviewMissingTime(index,code){
+    if(summaryDrawer.open)summaryDrawer.close();
     if(index!==phraseHour)switchHour(phraseDate,phraseShift,index);
     reviewCode=code;reviewKey=contextKey();refreshPhraseHighlight();
     const lines=phraseInput.value.split('\n');
@@ -736,14 +755,14 @@
     saveHourlyText();
     refreshPhraseHighlight();
     updateOccurrenceSummary();
-    refreshHourStates();
     const present=codesInText($('phrase-result').value);
     selected=entries.filter(entry=>present.has(entry.name.trim().toLocaleUpperCase('pt-BR'))).map(entry=>entry.id);
     for(const b of $('phrase-buttons').querySelectorAll('button')){b.classList.toggle('phrase-used',selected.includes(b.dataset.id));}
+    refreshHourStates();
     $('phrase-undo').disabled=!history.length;
     $('phrase-result').rows=Math.max(3,Math.min(12,$('phrase-result').value.split('\n').length));
     $('phrase-copy').disabled=!$('phrase-result').value;
-    $('phrase-status').textContent=$('phrase-result').value?'Texto pronto para copiar.':'Clique em um botão para adicionar uma frase.';
+    $('phrase-status').textContent='';
   }
   function appendPhrase(entry,text){
     if(!text)return;remember();const result=$('phrase-result');

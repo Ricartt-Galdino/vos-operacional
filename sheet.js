@@ -5,7 +5,7 @@
   const crew=document.querySelector('.phrase-panel'),schedule=crew.querySelector('.phrase-schedule');
   const hours=$('phrase-hours'),fields=[...E.copyFields.moves,...E.copyFields.stops];
   const live=el('span','','sheet-live');
-  schedule.append(live);
+  $('open-summary').before(live);
   const clock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function tick(){
     const now=new Date(),real=window.vosBrasiliaSchedule(now),view=window.getVosSchedule();
@@ -29,20 +29,69 @@
     SFT:'Segurança',WTH:'Clima',JDL:'Navio / tripulação',UNS:'Falha dos TPAs',WR:'Reefer',OTH:'Outros'};
   const inputs=new Map(),rows=[],totals=new Map();
   const period=el('select');
-  period.setAttribute('aria-label','Escolher escala e horário');
+  period.setAttribute('aria-label','Escolher escala');
   const hh=n=>String(n%24).padStart(2,'0');
   for(const start of [7,13,19,1]){
-    const group=el('optgroup');
-    group.label='Escala '+hh(start)+'–'+hh(start+6);
-    for(let i=0;i<6;i++)group.append(new Option(hh(start+i)+'×'+hh(start+i+1),start+'/'+i));
-    period.append(group);
+    period.append(new Option(hh(start)+'00 x '+hh(start+6)+'00',String(start)));
   }
-  period.onchange=()=>window.selectVosHour(...period.value.split('/').map(Number));
+  period.onchange=()=>window.selectVosHour(Number(period.value),0);
   const remark=el('div','','sheet-remarks');
   const remarkContext=el('span');
   remark.append(el('strong','Observações'),remarkContext,$('phrase-copy'));
   crew.querySelector('.pa-tools').before(remark);
   let grid,active;
+  const headings=new Map(), shortcuts=$('phrase-buttons');
+  const extra=el('details','','other-occurrences');
+  shortcuts.before(extra);
+  extra.append(el('summary','＋ Outras ocorrências'),shortcuts);
+  function setupHeading(label,code){
+    headings.set(code,label);
+    const columns=[code,...({HCT:['HCM'],HLT:['HLL']}[code]||[])];
+    function highlight(){
+      const on=!!label.onclick&&(label.matches(':hover')||label.matches(':focus-visible'));
+      for(const field of columns){
+        for(const cell of grid.querySelectorAll('[data-field="'+field+'"]'))cell.classList.toggle('column-hover',on);
+      }
+    }
+    for(const event of ['mouseenter','mouseleave','focus','blur'])label.addEventListener(event,highlight);
+    label.onkeydown=e=>{
+      if(label.onclick&&(e.key==='Enter'||e.key===' ')){
+        e.preventDefault();
+        if(!e.repeat)label.click();
+      }
+    };
+  }
+  function updateHeadings(current){
+    const buttons=new Map();
+    let extras=0;
+    for(const button of shortcuts.querySelectorAll('button')){
+      const code=button.dataset.code;
+      const mapped=headings.has(code)&&!buttons.has(code);
+      button.classList.toggle('in-sheet',mapped);
+      if(mapped)buttons.set(code,button);
+      else extras++;
+    }
+    extra.hidden=!extras;
+    for(const [code,label] of headings){
+      const button=buttons.get(code);
+      const used=!!button?.classList.contains('phrase-used');
+      const missing=current.missingTimes.includes(code),unexplained=current.missingPhrases.includes(code);
+      label.classList.toggle('has-entry',used);
+      label.classList.toggle('needs-time',missing);
+      label.classList.toggle('needs-phrase',unexplained);
+      const status=missing?'Falta tempo':unexplained?'Falta frase':used?'Registrado':'';
+      label.title=[code,E.descriptions[code]||legends[code],status,button?'Adicionar em '+current.label:''].filter(Boolean).join(' · ');
+      if(button){
+        label.tabIndex=0;
+        label.setAttribute('role','button');
+        label.setAttribute('aria-label',label.title);
+        label.onclick=()=>button.click();
+      }else{
+        label.onclick=null;
+        for(const attr of ['role','tabindex','aria-label'])label.removeAttribute(attr);
+      }
+    }
+  }
   const pretty=eq=>eq?eq.replace(/(\d+)$/,' $1'):'—';
   const time=n=>n==null?'':E.format(n);
   const delay=r=>E.copyFields.stops.reduce((n,code)=>n+(r.minutes[code]||0),0);
@@ -78,7 +127,7 @@
     positionCopies();
     grid.classList.add('vos-sheet');
     grid.setAttribute('role','group');grid.setAttribute('aria-label','Dados por hora da escala');
-    const corner=el('strong','Resumo','sheet-band');
+    const corner=el('strong','Escala','sheet-band');
     grid.prepend(corner);
     // Keep a single set of editable inputs. Only its grid row changes.
     const columns=['HORA','CRANE',...fields,'TOTAL'];
@@ -88,8 +137,9 @@
       label.style.gridColumn=index+1;
       label.title=E.descriptions[field]||labelFor(field);
       label.append(el('strong',field),el('span',labelFor(field)));
+      if(fields.includes(field))setupHeading(label,field);
       if(field==='HORA'){
-        label.title='Escolher escala e horário';
+        label.title='Escolher escala';
         label.lastChild.textContent='Escala ▾';
         label.append(period);
       }
@@ -130,7 +180,7 @@
         cell.dataset.field=code;cell.dataset.row=i;
         if(code==='CRANE'){
           const picker=el('select');
-          for(const eq of E.equipmentOptions)picker.append(new Option(eq?pretty(eq):'Sem equipamento',eq));
+          for(const eq of E.equipmentOptions)picker.append(new Option(eq?pretty(eq):'—',eq));
           picker.onchange=()=>{
             const value=picker.value;
             if(i!==active)hours.children[i].click();
@@ -146,10 +196,9 @@
       rows.push(cells);
     }
     const controls=el('div','','sheet-actions');
-    panel.querySelector('.excel-recalculate').before(controls);
+    $('summary-drawer').append(controls);
     controls.append(panel.querySelector('.excel-recalculate'));
-    const hint=el('span','Enter ↓  ·  Shift + Enter ↑  ·  Tab →','sheet-hint');
-    controls.prepend(hint);
+    $('summary-drawer').append(el('span','Atalhos na grade · Enter ↓  ·  Shift + Enter ↑  ·  Tab →','sheet-hint'));
   }
   function render(states){
     const panel=crew.querySelector('.excel-panel');
@@ -157,8 +206,9 @@
     if(!grid)mount(panel);
     active=window.getVosSchedule().hour;
     tick();
-    period.value=window.getVosSchedule().shift+'/'+active;
+    period.value=String(window.getVosSchedule().shift);
     const current=states[active],ctx=window.getGangPhraseContext();
+    updateHeadings(current);
     grid.style.setProperty('--active-row',String(active+3));
     grid.style.setProperty('--hour-tracks',rows.map((_,i)=>i===active?'var(--focus-height)':'var(--row-height)').join(' '));
     remarkContext.textContent=ctx.gang+'° TERNO   /   '+current.label+'   /   '+pretty(current.equipment);

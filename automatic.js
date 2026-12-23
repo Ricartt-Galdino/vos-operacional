@@ -118,7 +118,6 @@
     infer(ship,result);
     const resolve=A.bayFor(ship.id);
     for(const g of groups){
-      const previous=data.bases[g.r.key]?.n4Route;
       const places=[];
       for(const e of g.events){
         if(!e.bay)continue;
@@ -134,10 +133,6 @@
       const uncertain=g.notes.some(n=>n.startsWith('Bays simultâneas'));
       g.route=places.length&&!uncertain?places.map(({name,zones})=>
         name+(zones.length?' ('+zones.join(' → ')+')':'')).join(' → ')+'.':'';
-      g.previousRoute=previous;
-      const lines=g.before.split('\n');
-      g.includeRoute=!!g.route&&!lines.includes(g.route)&&(!previous||lines.includes(previous));
-      if(previous&&!lines.includes(previous)&&g.added)g.notes.push('Observação editada à mão. Confira o percurso antes de incluir.');
     }
     return {...result,ship,cpd};
   }
@@ -246,14 +241,9 @@
       }
     }
   }
-  const changed=g=>g.selected&&!g.blocked&&(g.added||phrases(g).length||g.setStart||g.includeRoute);
+  const changed=g=>g.selected&&!g.blocked&&(g.added||phrases(g).length||g.setStart);
   function remarks(g,lines){
     const existing=g.before?g.before.split('\n'):[];
-    if(g.includeRoute){
-      const index=existing.indexOf(g.previousRoute);
-      if(index>=0)existing[index]=g.route;
-      else existing.unshift(g.route);
-    }
     return R.groupSameCodes([existing.join('\n'),...lines].filter(Boolean).join('\n'));
   }
   function apply(result){
@@ -269,8 +259,7 @@
         d.values[k]={...g.values,LOAD:String(g.load),DISCH:String(g.disch)};
       }
       d.bases[k]={...d.bases[k],rates:g.rates,equipment:g.eq};
-      if(g.includeRoute)d.bases[k].n4Route=g.route;
-      if(lines.length||g.includeRoute)d.texts[k]=remarks(g,lines);
+      if(lines.length)d.texts[k]=remarks(g,lines);
       if(g.setStart&&g.start){
         const prefs=d.analysis[ship.id]??={};
         (prefs.positions??={})[g.eq]??=g.start;
@@ -329,30 +318,44 @@
       const block=el('div');block.append(el('strong',name),el('span',detail));help.append(block);
     }
     page.append(source,status,content);content.append(help);
-    let input,loadId=0;
+    let input,loadId=0,activeId;
+    const applied=new Set(),drafts=new Map();
     function render(keepLinks=false){
       adjustFleet=null;
       const ship=fleet.find(s=>s.id===picker.value);
       window.dispatchEvent(new CustomEvent('vos-analysis-ship',{detail:ship.id}));
       if(!input)return;
+      const cranes=[...input.cranes.values()];
+      if(!keepLinks){activeId=cranes[0].id;applied.clear();drafts.clear();}
       const panel=el('section','','af-box'),grid=el('div','','af-cranes'),review=el('div');
       const h=el('div','','af-head');
-      h.append(el('h2','Vincular equipamentos'),el('span',ship.name+' · '+ship.gangs+(ship.gangs===1?' terno':' ternos')));
-      panel.append(h,grid);content.replaceChildren(panel,review);
+      h.append(el('h2','Escolha o equipamento'),el('span',ship.name+' · '+ship.gangs+(ship.gangs===1?' terno':' ternos')));
+      const tabs=el('div','','af-picker');
+      panel.append(h,tabs,grid);content.replaceChildren(panel,review);
       const choices=[['','Escolher terno'],...Array.from({length:ship.gangs},(_,i)=>[i+1,(i+1)+'° TERNO']),['auto','Seguir horários do VOS'],['skip','Ignorar equipamento']];
-      const links=[];
+      const active=input.cranes.get(activeId);
+      function switchTo(id){
+        activeId=id;render(true);window.scrollTo({top:0});
+      }
       let previous={};
       try{previous=JSON.parse(localStorage.getItem('vos-n4-moves-v1')||'{}');}catch{}
-      for(const c of input.cranes.values()){
+      for(const c of cranes){
+        if(!keepLinks||Number(c.gang)>ship.gangs)c.gang=matches(ship,c)||recentGang(ship,c,previous);
+        const tab=btn('',()=>{if(c!==active)switchTo(c.id);});
+        tab.setAttribute('aria-pressed',String(c===active));
+        tab.dataset.crane=c.id;
+        tabs.append(tab);
+        const rename=()=>{tab.textContent=(applied.has(c.id)?'✓ ':'')+(c.eq?equipment(c.eq)+' · ':'')+c.id;};
+        rename();
+        if(c!==active)continue;
         const box=el('div','','af-link'),meta=el('div');
         meta.append(el('strong',c.id),el('span',clock(c.first)+' – '+clock(c.last)));
         const eq=select(E.equipmentOptions.map(id=>[id,id?equipment(id):'Equipamento']),c.eq,'Equipamento '+c.id);
-        if(!keepLinks||Number(c.gang)>ship.gangs)c.gang=matches(ship,c)||recentGang(ship,c,previous);
         const gang=select(choices,c.gang,'Terno de '+c.id);
-        const refresh=()=>{box.style.setProperty('--gang',color[c.gang]||'#8aa4b8');};
+        const refresh=()=>{box.style.setProperty('--gang',color[c.gang]||'#8aa4b8');rename();};
         eq.onchange=()=>{c.eq=eq.value;c.gang=matches(ship,c);gang.value=c.gang;refresh();run();};
         gang.onchange=()=>{c.gang=gang.value;refresh();run();};
-        refresh();box.append(meta,eq,gang);grid.append(box);links.push(gang);
+        refresh();box.append(meta,eq,gang);grid.append(box);
       }
       const adjust=btn('Ajustar quantidade de ternos',()=>{
         const card=[...document.querySelectorAll('#ship-cards .ship-card')].find(n=>n.dataset.ship===ship.id);
@@ -370,10 +373,34 @@
       panel.append(adjust);
       function run(){
         review.replaceChildren();status.textContent='';
-        if(links.some(n=>!n.value)){
-          review.append(el('div','Escolha um terno para cada equipamento ou selecione “Ignorar equipamento”.','af-prompt'));return;
+        if(!active.gang||active.gang==='skip'){
+          review.append(el('div',active.gang==='skip'?'Equipamento ignorado. Selecione outro acima.':'Escolha o terno de '+active.id+' para conferir os horários.','af-prompt'));return;
         }
-        try{renderReview(review,preview(ship,input));}catch(e){status.textContent=e.message;}
+        try{
+          const records=input.records.filter(row=>N.craneCode(row.equipment)===active.id);
+          const result=preview(ship,{...input,records,cranes:new Map([[active.id,active]])});
+          const token=[active.id,active.eq,active.gang].join('/');
+          // Rebuild against the latest stored balances, carrying only unsaved choices.
+          const previous=drafts.get(token);
+          for(const g of result.groups){
+            const prior=previous?.get(g.r.key);
+            if(!prior||g.blocked||prior.blocked)continue;
+            g.selected=prior.selected;
+            if(g.start)g.setStart=prior.setStart;
+            for(const a of g.actions){
+              const old=prior.actions.find(b=>b.code===a.code&&b.t===a.t&&b.bay===a.bay&&b.opening===a.opening&&b.from===a.from);
+              if(old)Object.assign(a,a.code==='CMO'?{on:old.on,casaria:old.casaria}:{qty:old.qty});
+            }
+          }
+          drafts.set(token,new Map(result.groups.map(g=>[g.r.key,g])));
+          renderReview(review,result,active,done=>{
+            drafts.delete(token);
+            applied.add(active.id);
+            tabs.querySelector('[aria-pressed=true]').textContent='✓ '+equipment(active.eq)+' · '+active.id;
+            const next=cranes.find(c=>!applied.has(c.id)&&c.gang!=='skip');
+            if(next)done.prepend(btn('Próximo equipamento · '+(next.eq?equipment(next.eq):next.id)+' →',()=>switchTo(next.id),'af-primary'));
+          });
+        }catch(e){status.textContent=e.message;}
       }
       run();
     }
@@ -399,10 +426,10 @@
     source.ondrop=e=>{e.preventDefault();source.classList.remove('over');load(Array.from(e.dataTransfer.files));};
     render();
   }
-  function renderReview(root,result){
+  function renderReview(root,result,active,onApplied){
     const {groups,ship,duplicates,skipped}=result;
     const box=el('section','','af-box'),top=el('div','','af-head'),summary=el('span');
-    top.append(el('h2','Conferir por horário'),summary);box.append(top);root.append(box);
+    top.append(el('h2',equipment(active.eq)+' · Conferir por horário'),summary);box.append(top);root.append(box);
     if(skipped.length){
       const details=el('details','','af-warn');
       details.append(el('summary',skipped.length+' registros ignorados · ver motivos'),...skipped.slice(0,50).map(t=>el('div',t)));
@@ -411,7 +438,7 @@
     const addedEvents=groups.flatMap(g=>g.added?g.events.filter(e=>!result.plan.data.events[g.r.key]?.includes(e)):[]);
     summary.textContent='Novos movimentos · Carga '+count(addedEvents,'LOAD')+' · Descarga '+count(addedEvents,'DISCH')+'    /    '+duplicates+' repetidos';
     if(!groups.length){box.append(el('div','Nenhum movimento disponível para estes vínculos.','af-prompt'));return;}
-    const note=el('div','O percurso vai para as observações da hora. Confira os translados e informe quantas tampas foram movimentadas, se houver.','af-note');
+    const note=el('div','O percurso aparece apenas para conferência. Confira os translados e informe quantas tampas foram movimentadas, se houver.','af-note');
     box.append(note);
     const footer=el('div','','af-bottom'),total=el('div'),error=el('div','','af-error');
     error.setAttribute('role','alert');
@@ -429,9 +456,7 @@
           link.style.setProperty('--gang',color[g.r.gang]);links.append(link);
         }
         done.append(links,btn('Nova importação',()=>window.vosAutomatic.open(ship.id,true)));
-        page.querySelector('.af-head select').disabled=true;
-        page.querySelector('.af-file').hidden=true;
-        root.parentElement.replaceChildren(done);window.scrollTo({top:0});
+        root.replaceChildren(done);onApplied(done);window.scrollTo({top:0});
       }catch(e){error.textContent=e.message;}
     },'af-primary');
     const hatches=[];
@@ -452,14 +477,14 @@
         const selected=groups.filter(changed);
         const added=selected.reduce((n,g)=>n+g.added,0);
         const lines=selected.flatMap(phrases);
-        total.textContent=ship.name+' · '+added+' movimentos novos · '+(lines.length+selected.filter(g=>g.includeRoute).length)+' frases';
+        total.textContent=ship.name+' · '+equipment(active.eq)+' · '+added+' movimentos novos · '+lines.length+' frases';
         submit.disabled=!selected.length;
         submit.textContent=selected.length?'Aplicar '+selected.length+(selected.length===1?' linha':' linhas')+' no VOS':'Sem alterações';
       }catch(e){submit.disabled=true;error.textContent=e.message;}
     }
     footer.append(total,submit);
     const grid=el('div','','af-grid');
-    const prior=new Set(groups.filter(g=>!g.added&&!g.blocked&&!g.notes.length&&!g.actions.length&&!g.includeRoute));
+    const prior=new Set(groups.filter(g=>!g.added&&!g.blocked&&!g.notes.length&&!g.actions.length));
     if(prior.size&&prior.size<groups.length){
       const showAll=check(false,'Mostrar horas sem novos movimentos',on=>{
         for(const node of grid.querySelectorAll('.af-previous'))node.hidden=!on;
@@ -496,24 +521,21 @@
       if(!g.added)actions.append(el('span','Produção já importada','af-route'));
       for(const text of g.notes)actions.append(el('div',text,'af-warn'));
       const fields=el('fieldset');
-      if(g.route&&!g.before.split('\n').includes(g.route)){
-        const include=check(g.includeRoute,'Incluir percurso nas observações',on=>{g.includeRoute=on;update();});
-        fields.append(toggle(include,g.route));
-      }else if(g.route)fields.append(el('span',g.route,'af-route'));
+      if(g.route)fields.append(el('span',g.route,'af-route'));
       else fields.append(el('span','Confira as bays. Percurso automático indisponível.','af-warn'));
-      if(g.start)fields.append(toggle(check(false,'Bay inicial',on=>{g.setStart=on;update();}),'Usar bay '+g.start+' como posição inicial'));
+      if(g.start)fields.append(toggle(check(!!g.setStart,'Bay inicial',on=>{g.setStart=on;update();}),'Usar bay '+g.start+' como posição inicial'));
       for(const a of g.actions){
         const line=el('div','','af-action');
         if(a.code==='CMO'){
           const text='Translado '+a.from+' → '+a.bay;
           const c=check(a.on,text,on=>{a.on=on;cas.disabled=!on;update();});
-          const cas=check(false,'Casaria',on=>{a.casaria=on;update();});cas.disabled=!a.on;
+          const cas=check(a.casaria,'Casaria',on=>{a.casaria=on;update();});cas.disabled=!a.on;
           line.append(toggle(c,text));
           if(g.eq.startsWith('STS'))line.append(toggle(cas,'Casaria'));
         }else{
           const text=(a.opening?'Abrir':'Fechar')+' · bay '+a.bay;
           const q=el('input');q.type='text';q.inputMode='numeric';q.maxLength=2;q.placeholder='Qtd.';q.setAttribute('aria-label',text+' · quantidade de tampas');
-          q.oninput=()=>{a.qty=q.value.trim();update();};
+          q.value=a.qty;q.oninput=()=>{a.qty=q.value.trim();update();};
           line.append(el('strong',text),q,el('span','tampas'));
           const fill=a.opening?null:btn('',()=>{q.value=fill.dataset.qty;q.oninput();});
           if(fill)line.append(fill);

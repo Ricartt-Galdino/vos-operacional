@@ -113,6 +113,7 @@
         if(equipment!==assigned)changes.set(time,equipment);
         if(item.after&&!reserved.has(time+hour)&&!kept.has(time+hour))changes.set(time+hour,item.after);
         const basis=excel.importBasis(equipment);
+        if(row.mph)basis.mph=row.mph;
         const manual={...row.values},total=api.summarizeOccurrences(row.text);
         const staged={basis,values:manual,text:row.text};
         const check=excel.snapshot({id:ship.id,gang,equipment},row.key,row.text,total,true,staged);

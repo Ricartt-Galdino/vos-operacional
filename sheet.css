@@ -1,4 +1,7 @@
 /* Cores de cabeçalho e de entrada das abas GANG do VOS. */
+.af-picker{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+#automatic-view .af-picker button[aria-pressed=true]{background:var(--vos);color:white;border-color:var(--vos)}
+#automatic-view .af-cranes{grid-template-columns:minmax(0,630px)}
 .sheet-live{margin-left:auto;font-size:12px;color:#465875;font-variant-numeric:tabular-nums}
 .vos-sheet #phrase-hours button[aria-current=time]{box-shadow:inset 4px 0 #e99d11;background:#fff3d1;color:#684300}
 .vos-sheet #phrase-hours button[aria-current=time][aria-pressed=true]{box-shadow:inset 0 -4px #ffc44a}
@@ -225,3 +228,170 @@ main .phrase-panel{border:1px solid #d6dcea;padding:0 14px 15px;border-radius:9p
   .phrase-panel .breadcrumb-gang,.phrase-panel .equipment-chip{font-size:13px}
   .phrase-schedule #terno-selector button{padding-inline:7px}
 }
+
+body[data-view=phrases] #global-context-controls .global-scale{display:none}
+.period-tools,.period-line{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;font-size:12px}
+.period-tools{padding:9px 0;border-top:1px solid #d6dfeb;color:#253660;scroll-margin-top:155px}
+.period-tools button{margin-left:auto;padding:6px 11px;border-radius:5px;border:1px solid #bdcce3;color:#293775;background:#f4f7ff;cursor:pointer;font-weight:600}
+.period-list:empty{display:none}
+.period-list .period-line{width:100%;padding:9px 12px;background:#f4f7fc;border:1px solid #d7e3ef;color:#354970;border-radius:5px;margin:0 0 4px;line-height:1.3;scroll-margin-top:160px;text-align:left}
+.period-line strong{min-width:88px}
+.period-line span:last-child{margin-left:auto;font-variant-numeric:tabular-nums}
+.period-line small{font-size:11px}
+.period-list button.period-line:hover,.period-tools button:hover{background:#e3edff;cursor:pointer}
+.period-list .period-line[aria-current]{background:var(--accent-soft);border-left:4px solid var(--accent);color:#1d3356;margin-bottom:0;border-radius:5px 5px 0 0}
+.excel-panel+.period-list:not(:empty){margin-top:8px}
+@media(max-width:720px){.period-list .period-line{gap:5px 10px}.period-line span:last-child{margin-left:0;width:100%}.period-tools strong{line-height:1.6}}
+
+/* Preenchimento e consulta */
+.phrase-panel .vos-breadcrumb .breadcrumb-date{display:none}
+.pa-context .other-hatches{font-size:12px;color:#305375}
+.pa-context .other-hatches summary{cursor:pointer;padding:6px 0}
+.pa-context .other-hatches button{margin:2px}
+.phrase-panel .phrase-schedule{margin:8px 0;gap:7px 10px}
+.phrase-panel .period-tools{padding:0;border:0;gap:0}
+.phrase-panel .period-tools button,.phrase-panel #open-summary,.phrase-schedule>.av-quiet{font:600 12px "Segoe UI",sans-serif;min-height:31px;padding:5px 10px;border:1px solid #cbd8ea;background:white;color:#334774;border-radius:6px;cursor:pointer}
+.phrase-panel #open-summary{background:#f1f4fe;color:var(--vos);border-color:#b7c1df}
+.phrase-panel .phrase-schedule button:hover{border-color:#7793c1}
+.phrase-panel #terno-selector button{border-radius:5px}
+.phrase-panel .period-line[aria-current] span:last-child{display:none}
+.phrase-panel .period-line[aria-current] small{margin-left:auto}
+.phrase-panel .period-line[aria-current]{padding-block:7px}
+.phrase-panel .phrase-bottom #phrase-status:empty{display:none}
+.phrase-panel .phrase-bottom{justify-content:flex-end}
+body[data-view=phrases] main>footer{display:none}
+#summary-drawer{box-sizing:border-box;position:fixed;inset:0 0 0 auto;margin:0;width:min(810px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;padding:20px 24px 32px;border:0;border-left:1px solid #d5dfed;border-radius:0;overflow:auto;background:white;color:#1b3250;box-shadow:-8px 0 36px #10194822;overscroll-behavior:contain}
+#summary-drawer::backdrop{background:#101c394a}
+#summary-drawer .summary-dismiss{display:block;margin:0 0 12px auto;border:1px solid #ccd8ea;background:white;color:#34436a;border-radius:6px;padding:7px 12px;cursor:pointer}
+#summary-drawer .period-aggregate{display:block;background:#f1f5fc;border-left:3px solid var(--accent);padding:12px;font-size:13px;border-radius:4px}
+#summary-drawer .occurrence-summary{margin:18px 0;padding:0;border:0}
+#summary-drawer .summary-top{flex-wrap:wrap;gap:10px}
+#summary-drawer .sheet-actions{border-top:1px solid #dbe4ef;padding:15px 0}
+#summary-drawer .excel-recalculate{flex-wrap:wrap}
+#summary-drawer .summary-hour-card{min-width:0}
+@media(max-width:680px){#summary-drawer{padding:14px}#summary-drawer .summary-hours{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){#summary-drawer[open]{animation:summary-in .16s ease-out}@keyframes summary-in{from{transform:translateX(35px);opacity:.65}}}
+
+/* Atalhos de ocorrência na grade */
+.phrase-panel #phrase-buttons button.in-sheet,.other-occurrences[hidden]{display:none!important}
+.other-occurrences{margin:6px 0}
+.other-occurrences summary{cursor:pointer;color:var(--vos);font:bold 12px Arial;width:fit-content;padding:6px}
+.vos-sheet .sheet-label[role=button]{cursor:pointer;position:relative;user-select:none;background:#f2f8ff}
+.vos-sheet .sheet-label[role=button] strong{text-decoration:underline dotted #86a4c9;text-underline-offset:2px}
+.vos-sheet .sheet-label.has-entry::after{content:"✓";position:absolute;right:2px;top:2px;color:#107442;font:bold 10px Arial}
+.vos-sheet .sheet-label.column-hover,.vos-sheet .sheet-value.column-hover:not(.is-issue),.vos-sheet .sheet-sum.column-hover{background:#dbeeff}
+.vos-sheet input.column-hover{outline:2px solid var(--accent);outline-offset:-2px}
+.vos-sheet .sheet-label.needs-time{background:#fff2ba;box-shadow:inset 0 -2px #d99b10}
+.vos-sheet .sheet-label.needs-phrase{background:#ffe4df;box-shadow:inset 0 -2px #cb4031}
+.vos-sheet .sheet-label[role=button]:is(:hover,:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Preenchimento: navegação de períodos e hierarquia da grade */
+body:has(.phrase-panel .vos-sheet):has(.phrase-panel:not([hidden])){--nav-ink:#122538}
+#main-sidebar{background:#122538}
+#main-sidebar nav .nav-item.active,#sidebar-context .sidebar-ship.selected{background:#213f56;border-color:#52788c}
+#main-sidebar nav .nav-item:hover,#other-tools summary:hover{background:#21394e}
+#sidebar-context .sidebar-ship{background:#192f43;border-color:#30495d}
+#sidebar-context .sidebar-gangs button:not([aria-current]){background:#102538;border-color:#395164}
+body>header{background:#122538;border-color:#2b4357}
+body>header :is(select,input[type=date]){background-color:#20394e;border-color:#446076}
+.phrase-panel{--vos:#29475e;--vos-dark:#17364b;--rule:#d8e2eb;--paper:#fff;color:#21394e}
+.phrase-panel .period-list{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding:2px 0 10px}
+.phrase-panel .period-list .period-line{
+ display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 14px;
+ flex:1 0 206px;max-width:306px;margin:0;padding:8px 13px;
+ background:white;border:1px solid #d6e1ea;border-radius:8px;
+ color:#52667a;font:12px/1.25 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums
+}
+.period-list .period-line b{font-size:15px;color:#173348}
+.period-list .period-line time{justify-self:end;font-size:11px}
+.phrase-panel .period-list .period-line small{display:flex;align-items:center;gap:7px;justify-self:end;font-weight:600}
+.period-line small:before{content:"";width:40px;height:4px;border-radius:4px;background:linear-gradient(to right,#148474 var(--filled),#dce5ec var(--filled))}
+.phrase-panel .period-list .period-line span:last-child{display:none}
+.phrase-panel .period-list button.period-line:hover{background:#f6f9fc;border-color:#86a1b7}
+.phrase-panel .period-list .period-line[aria-current]{background:color-mix(in srgb,var(--accent) 5%,white);border-color:var(--accent);box-shadow:inset 3px 0 var(--accent);color:#243e54}
+.period-line[aria-current] strong:before{content:"";display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;margin-right:6px}
+.phrase-panel .sheet-scroll{border-color:#d5e0e9;border-radius:7px}
+.phrase-panel .vos-sheet .sheet-label:not(.needs-time,.needs-phrase,.editing,.column-hover){background:#f5f8fa;border-color:#dce5ed}
+.phrase-panel .vos-sheet .sheet-label:not(.needs-phrase,.needs-time) strong{color:#213951}
+.phrase-panel .vos-sheet .sheet-label[role=button] strong{color:#17618a;text-decoration:none}
+.phrase-panel .vos-sheet .sheet-label span{color:#51677a}
+.phrase-panel .vos-sheet .sheet-value{border-style:none solid solid none;border-color:#e0e7ee;font-variant-numeric:tabular-nums}
+.phrase-panel .vos-sheet .sheet-value:not(.is-active,.is-issue,:hover,.column-hover){background:white;color:#32495c}
+.phrase-panel .vos-sheet .sheet-value:is([data-row="1"],[data-row="3"],[data-row="5"]):not(.is-active,.is-issue,:hover,.column-hover){background:#f8fafc}
+.phrase-panel .vos-sheet .sheet-sum:not(.column-hover){background:#edf2f6;border-color:#d4e0e9;border-top:1px solid #b5c7d4;color:#243e54}
+.phrase-panel .sheet-remarks{padding:10px 0 4px;background:white;color:#20394e;border-top:1px solid #dce5eb;border-radius:0;font-size:15px}
+.phrase-panel .sheet-remarks span{color:#475f73}
+.phrase-panel .sheet-remarks #phrase-copy{background:#205778;color:white;border-color:transparent;padding:6px 14px}
+.phrase-panel .sheet-remarks #phrase-copy:not(:disabled):hover{background:#123e59}
+.phrase-panel .sheet-remarks #phrase-copy:disabled{background:#edf2f6;color:#64788b;opacity:1}
+.phrase-panel .phrase-editor:not(:has(mark)) #phrase-result{background:white;border:1px solid #c6d4df;border-radius:7px}
+.phrase-panel .phrase-editor #phrase-result:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.phrase-panel .sheet-remarks button#phrase-copy:disabled{background:#e8eef3!important;color:#52697b!important;border-color:#dce5ed!important}
+.phrase-panel .vos-sheet .sheet-label[role=button]:not(.needs-phrase,.needs-time) strong{color:#125c81;text-decoration:underline dotted #91aebe;text-underline-offset:2px}
+.gang-bay-trail{display:flex;align-items:center;gap:9px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0 0 9px;font:600 13px "Segoe UI",sans-serif;color:#41586a;font-variant-numeric:tabular-nums}
+.gang-bay-trail strong,.gang-bay-trail small{font:600 12px "Segoe UI",sans-serif;color:#52677c}
+.gang-bay-trail strong{padding-right:10px;border-right:1px solid #d5e0e9}
+.gang-bay-trail .bay-arrow{color:#8094a6}
+.gang-bay-trail .bay-last{padding:3px 9px;border-radius:5px;background:var(--accent-soft);color:color-mix(in srgb,var(--accent) 60%,#102338)}
+.gang-bay-trail small{font-weight:400;margin-left:auto}
+
+/* Gráfico horário do terno */
+.period-strip{display:flex;gap:14px;align-items:center;min-width:0;margin:6px 0 8px}
+.phrase-panel .period-strip .period-list{flex:0 1 auto;min-width:200px;max-width:42%;padding:3px 0}
+.phrase-panel .period-strip .period-line{flex:1 0 194px;gap:6px 8px;padding:8px 10px;min-height:77px;align-content:center}
+.period-strip .period-line strong{min-width:0}
+.mph-panel{flex:1 1 460px;min-width:0;border:1px solid #d9e4ee;border-radius:8px;padding:5px 10px;background:white;font:12px "Segoe UI",sans-serif;color:#30475d;font-variant-numeric:tabular-nums}
+.mph-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mph-head b{color:#1c384e;font-size:13px}
+.mph-head strong{color:#15628e}
+.mph-head button{border:none;font:600 12px "Segoe UI";padding:3px 8px;border-radius:5px;background:#eff5fa;color:#235578;cursor:pointer}
+.mph-head button:disabled{display:none}
+.mph-goal{margin-left:auto;color:#50667b}
+.mph-goal:before{content:"";display:inline-block;border-top:2px dashed #8295a8;width:18px;vertical-align:middle;margin-right:5px}
+.mph-chart{position:relative;display:flex;align-items:center;overflow-x:auto;scrollbar-width:thin;min-height:44px}
+.mph-empty{font-size:12px;color:#536b81}
+.mph-chart .mph-point{flex:1 0 44px;height:70px;position:relative;background:transparent;cursor:pointer;padding:0;border:0;color:#2b506c;border-radius:4px;font:600 11px "Segoe UI",sans-serif}
+.mph-point:is(:hover,[aria-current]){background:#eef6fc}
+.mph-point:focus-visible{outline:2px solid #15628e;outline-offset:-2px}
+.mph-point svg{position:absolute;left:0;top:8px;width:100%;height:48px}
+.mph-point span,.mph-point small,.mph-point i{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+.mph-point span{top:calc(var(--y) - 9px);padding:0 2px;background:#ffffffed;border-radius:3px;color:#164568}
+.mph-point i{top:calc(var(--y) + 5px);height:6px;width:6px;border-radius:50%;background:#1670ac}
+.mph-point small{bottom:2px;font-size:11px;font-weight:400}
+.mph-point[aria-current] small{font-weight:bold;color:#0f537c}
+.mph-dialog{width:min(420px,94vw);border:none;border-radius:12px;padding:22px;color:#213b50;box-shadow:0 16px 52px #122a4140}
+.mph-dialog::backdrop{background:#10263c66}
+.mph-dialog form{display:grid;gap:12px;font:14px/1.4 "Segoe UI",sans-serif}
+.mph-dialog :is(h3,p){margin:0}
+.mph-dialog :is(p,small){font-size:13px;color:#52667a}
+.mph-dialog label,.mph-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mph-dialog input,.mph-dialog button{padding:8px 12px;background:white;border:1px solid #b8ccdc;border-radius:6px;color:#173c57}
+.mph-dialog input{width:82px}
+.mph-dialog output{padding:10px;background:#ebf5fb;font-weight:600}
+.mph-dialog button{cursor:pointer}
+.mph-dialog footer button:last-child{background:#205778;color:white}
+.mph-shortcuts{display:flex;gap:6px}
+@media(max-width:1000px){.mph-head{gap:6px}}
+.phrase-panel .period-strip .period-line b{white-space:nowrap;font-size:14px}
+@media(min-width:1001px) and (max-width:1450px){
+ .phrase-panel .period-strip .period-list{max-width:396px}
+ .phrase-panel .period-strip .period-line{flex-basis:194px;gap:5px}
+ .period-strip .period-line small:before{width:28px}
+}
+@media(max-width:1450px){
+ .period-strip:has(.period-line:nth-child(3)){display:block}
+ .phrase-panel .period-strip .period-list:has(.period-line:nth-child(3)){max-width:100%;margin-bottom:4px}
+ .phrase-panel .period-strip:has(.period-line:nth-child(3)) .period-line{min-height:56px}
+}
+@media(max-width:1199px){
+ .period-strip{display:block}
+ .phrase-panel .period-strip .period-list{max-width:100%;min-width:0;margin-bottom:5px}
+ .phrase-panel .period-strip .period-line{min-height:56px}
+}
+.mph-gap{color:#8a4c0c;background:#fff4de;padding:3px 7px;border-radius:5px;font-weight:600}
+.mph-gap.reached{color:#106648;background:#e7f7ee}
+.mph-family{display:grid;gap:6px;border-top:1px solid #dce6ed;padding-top:12px}
+.mph-family .mph-gap{justify-self:start}
+.mph-family label{font-size:13px}
+.mph-dialog{max-height:90vh;overflow-y:auto}
+.mph-head{gap:6px 9px}
