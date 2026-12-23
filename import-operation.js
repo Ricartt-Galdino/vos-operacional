@@ -51,12 +51,13 @@
     if(!existing){
       const slot=fleet.ships.findIndex(s=>!s.name.trim()&&!Object.keys(texts).some(k=>k.startsWith('['+JSON.stringify(s.id)+',')&&texts[k]?.trim())&&!Object.keys(values).some(k=>k.startsWith('['+JSON.stringify(s.id)+',')&&Object.keys(values[k]||{}).length));
       if(slot<0)throw Error('Já existem três navios. Escolha uma operação existente com o mesmo nome ou libere uma vaga.');
-      ship={...book.ship,name,berth:form.berth,imported:true,gangs:1,id:form.id,equipment:[]};
+      ship={...book.ship,vos:{...book.ship.vos},name,berth:form.berth,imported:true,gangs:1,id:form.id,equipment:[]};
       fleet.ships[slot]=ship;fleet.count=Math.max(fleet.count,slot+1);
     }else{
       if(ship.berth&&form.berth&&ship.berth!==form.berth)throw Error('O berço difere do cadastro. Confira a operação antes de juntar os horários.');
       ship.berth ||= form.berth;
       ship.side ||= book.ship.side;ship.loa ||= book.ship.loa;
+      ship.vos={...book.ship.vos,...ship.vos};
       if(book.ship.predicted)ship.predicted={...ship.predicted,...book.ship.predicted};
       ship.equipment ||= [];
     }
@@ -107,6 +108,12 @@
         row.key=engine.keyOf(row);row.skip=Boolean(occupied(row.key));
         list.push(row);rows.push(row);
         if(row.skip)continue;
+        ship.vos ||= {};
+        ship.vos.start ??= start;
+        if(row.mph?.requested!=null){
+          ship.vos.requests ||= {};
+          ship.vos.requests[gang+'/'+row.date+'/'+row.shift] ??= row.mph.requested;
+        }
         preserveUntil(time);
         const assigned=equipmentAt(time);
         if(reserved.has(time)&&row.equipment&&row.equipment!==assigned)row.issues.push('troca local preservada');

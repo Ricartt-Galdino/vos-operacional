@@ -31,6 +31,14 @@
     const base=E.mphData(key)||{},r=A.decodeKey(key);
     if(!r)return base;
     const data=read(r);
+    if(base.change&&Number.isFinite(base.changeMinute)){
+      const time=A.stamp(r),when=base.changeMinute;
+      const first=Object.hasOwn(data,'first')?data.first:base.first;
+      const last=Object.hasOwn(data,'last')?data.last:base.last;
+      const start=base.change==='ENTROU'?when:first>=time&&first<time+3600000?Math.round((first-time)/60000):0;
+      const end=base.change==='SAIU'?when:base.change==='ENTROU'&&last>time&&last<=time+3600000?Math.round((last-time)/60000):60;
+      return {...base,outside:start+60-end,share:base.change==='TROCA'?Math.max(0,when-start)/Math.max(1,60-start):1};
+    }
     if(!Object.hasOwn(data,'first')||base.change||base.manualTime)return base;
     const start=A.stamp(r),end=start+3600000;
     const from=data.first>=start&&data.first<end?Math.round((data.first-start)/60000):0;
@@ -41,6 +49,17 @@
       (!from||originalStart)&&(!to||originalEnd))return base;
     return {...base,outside:from+to};
   }
+  function driverAt(r){
+    const data=read(r);
+    if(Object.hasOwn(data.cells||{},A.keyOf(r)))return data.cells[A.keyOf(r)];
+    let name='',manual=false;
+    for(let hour=0;hour<=r.hour;hour++){
+      const k=A.keyOf({...r,hour});
+      if(data.drivers?.[k]!=null){manual=true;name=data.drivers[k];}
+      else if(!manual)name=E.mphData(k)?.driver??name;
+    }
+    return name;
+  }
   function render(ctx){
     const r={id:ctx.id,gang:ctx.gang,...window.getVosSchedule()},key=A.keyOf(r);
     const same=active&&A.keyOf(active)===key;
@@ -48,13 +67,7 @@
     if(!same)dirty=false;
     active=r;
     const data=read(r);
-    let name='',manual=false;
-    for(let hour=0;hour<=r.hour;hour++){
-      const k=A.keyOf({...r,hour});
-      if(data.drivers?.[k]!=null){manual=true;name=data.drivers[k];}
-      else if(!manual)name=E.mphData(k)?.driver||name;
-    }
-    driver.value=name;
+    driver.value=driverAt(r);
     if(dirty)return;
     let imported=E.mphData(key);
     if(!imported?.first&&!imported?.last&&!Object.hasOwn(data,'first')){
@@ -93,5 +106,16 @@
     info.textContent='Confira antes de aplicar. Se ainda está operando, limpe LAST.';
   });
   info.before(suggest);
-  window.gangHours={bar,adjust,render};
+  function setDriver(r,name,fill=false){
+    const data=read(r),cells={...data.cells};
+    for(let hour=r.hour;hour<(fill?6:r.hour+1);hour++){
+      const slot={...r,hour},current=driverAt(slot);
+      if(fill&&current&&current!==name)break;
+      cells[A.keyOf(slot)]=name.trim();
+    }
+    try{localStorage.setItem(storage(r),JSON.stringify({...data,cells}));}
+    catch{info.textContent='Erro ao salvar operador.';return;}
+    window.dispatchEvent(new Event('vos-rates-updated'));
+  }
+  window.gangHours={bar,adjust,render,driverAt,read,setDriver,drivers:DRIVERS};
 })();

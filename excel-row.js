@@ -245,7 +245,7 @@
       const needsPhrase = timeFields.has(field) && hasTime && !phraseCodes.has(field);
       input.classList.toggle('needs-phrase',needsPhrase);
       input.title = needsPhrase ? 'Adicione uma frase de '+field+' no preenchimento desta hora' : descriptions[field];
-      if(field==='GBM'&&input.readOnly)input.title='Quantidade de gearboxes movimentadas nas frases GBM desta hora';
+      if(field==='GBM')input.title='Edite ou apague a quantidade. Alterar a quantidade nas frases GBM retoma o cálculo automático.';
       if(needsPhrase)missing.push(field);
     }
     warning.textContent = missing.length ? 'Tempo sem frase no preenchimento · '+missing.join(', ') : '';
@@ -279,7 +279,8 @@
       if(timeFields.has(field))input.value=input.value.replace(/[^0-9:]/g,'');
       status.textContent='';
       const row=overrides[currentKey] ||= {};
-      if(input.value)row[field]=input.value;else delete row[field];
+      if(input.value||field==='GBM'&&activeTotal.gbm)row[field]=input.value;else delete row[field];
+      if(field==='GBM'&&!input.value)input.placeholder='—';
       basis(activeContext,currentKey,true);persist(rowKey,overrides);updateOrigins();
       updatePhraseWarnings();
       window.dispatchEvent(new Event('vos-excel-edited'));
@@ -410,7 +411,7 @@
   }
   function rowValue(field,key,automatic){
     if(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field))return automatic.continued[field]??overrides[key][field];
-    if(field==='GBM'&&automatic.GBM>0)return automatic.GBM;
+    if(field==='GBM'&&Object.hasOwn(overrides[key]||{},field))return overrides[key][field];
     return overrides[key]?.[field]||automatic[field]||'';
   }
   function snapshot(context,key,text,total,inspect=false,preview=null){
@@ -437,7 +438,7 @@
     const totalMinutes=Object.values(minutes).reduce((sum,value)=>sum+value,0);
     const equipment=preview?preview.basis.equipment:equipmentFor(context,key);
     const equipmentMismatch=Boolean(bases[key]?.equipment&&equipment&&bases[key].equipment!==equipment);
-    const hasData=Boolean(text.trim()||Object.keys(preview?.values||overrides[key]||{}).length);
+    const hasData=Boolean(text.trim()||Object.keys(preview?.values||overrides[key]||{}).length||(preview?.basis||bases[key])?.mph?.change);
     const issues=[];
     if(missingPhrases.length)issues.push('Falta frase: '+missingPhrases.join(', '));
     if(missingTimes.length)issues.push('Falta tempo: '+missingTimes.join(', '));
@@ -452,6 +453,10 @@
   }
   function render(context,key,hour,text,total,section){
     if(!context)return;
+    if(currentKey===key&&activeTotal&&activeTotal.gbm!==total.gbm&&!bases[key]?.imported&&Object.hasOwn(overrides[key]||{},'GBM')){
+      delete overrides[key].GBM;
+      persist(rowKey,overrides);
+    }
     if(currentKey!==key){clearFlashes();for(const group of groups){clearTimeout(group.timer);resetCopyButton(group);}panel.querySelectorAll('.excel-review-target').forEach(node=>node.classList.remove('excel-review-target'));}
     currentKey=key;
     activeContext={...context,equipment:equipmentFor(context,key)};activeText=text;activeTotal=total;
@@ -467,7 +472,7 @@
     for(const [field,input] of Object.entries(inputs)){
       input.dataset.auto=bases[key]?.imported&&overrides[key]?.[field]===''?'':String(values[field]||'');
       input.placeholder=input.dataset.auto||'—';
-      if(field==='GBM')input.readOnly=values.GBM>0&&!(bases[key]?.imported&&Object.hasOwn(overrides[key]||{},field));
+      if(field==='GBM'&&overrides[key]?.GBM==='')input.placeholder='—';
       input.dataset.continued=Object.hasOwn(values.continued,field)?'1':'';
       input.value=rowValue(field,key,values);
       if(timeFields.has(field))input.value=normalizeTime(input.value);

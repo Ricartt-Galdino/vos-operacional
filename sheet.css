@@ -430,3 +430,58 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 .gang-hours button{cursor:pointer;background:#eff6fc;font-weight:600}
 .gang-hours button:hover{border-color:#5783a5}
 .gang-hours span{color:#805215}
+.vx-dialog{width:min(600px,95vw);max-height:92vh;padding:22px;border:0;border-radius:14px;background:white;color:#17344e;font:14px/1.5 "Segoe UI",sans-serif}
+.vx-dialog::backdrop{background:#10273e80}
+.vx-dialog h2{margin:0}
+.vx-dialog p{font:13px/1.5 "Segoe UI",sans-serif;color:#50667b;letter-spacing:normal}
+.vx-dialog label{display:block;margin-top:10px;font-weight:600;font-size:13px}
+.vx-dialog :is(input:not([type=checkbox]),select){display:block;width:100%;margin-top:4px;border:1px solid #c7d6e4;border-radius:6px;padding:8px;background:#f7fafd;color:inherit}
+.vx-dialog section:first-of-type:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.vx-dialog label:last-child{grid-column:1/-1}
+.vx-dialog details{border-top:1px solid #dce4ef;margin-top:8px;padding:6px 0;font-size:13px}
+.vx-dialog summary{cursor:pointer;font-weight:600}
+.vx-dialog details>div{max-height:135px;overflow:auto;overflow-wrap:anywhere;color:#425c70}
+.vx-dialog footer{position:sticky;bottom:-22px;background:white;display:flex;justify-content:space-between;padding:16px 0;margin:0}
+.vx-dialog button{cursor:pointer;border-radius:6px;padding:9px 14px;border:1px solid #cbd8e2;color:inherit;background:white;font-weight:600}
+.vx-dialog footer button:last-child,.vx-dialog .vx-suggest{background:#175677;color:white}
+.vx-dialog .vx-heading{position:sticky;top:-22px;z-index:2;display:flex;align-items:center;justify-content:space-between;margin:-22px 0 0;padding:14px 0 10px;background:white;border-bottom:1px solid #dce4ef}
+.vx-dialog .vx-close,.vx-dialog footer button:first-child{color:#163f60;background:#edf5fc;border-color:#aec9df}
+.vx-dialog .vx-close{font:24px/1 "Segoe UI",sans-serif;width:36px;height:36px;padding:0}
+.vx-dialog .vx-suggest{display:block;margin-top:8px}
+.vx-dialog button:enabled:hover{filter:brightness(.93)}
+.vx-dialog footer{gap:8px;z-index:1}
+.vx-dialog button:disabled{opacity:.45;cursor:default}
+.mph-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mph-gauges>div{position:relative;text-align:center;padding:12px 3px 9px;border:1px solid #dce6ee;border-radius:9px;background:#f9fbfd}
+.mph-gauges svg{display:block;width:94%;max-width:176px;margin:auto}
+.mph-gauges b{display:block;line-height:24px;margin:-24px auto 4px;font-size:clamp(15px,4vw,20px);font-variant-numeric:tabular-nums}
+.mph-gauges strong{display:block;text-transform:uppercase;font-size:12px;letter-spacing:.05em}
+.mph-dialog .mph-gauges small{font-size:11px}
+.vos-sheet .sheet-value.below-target,.vos-sheet input.below-target{color:#c51e29!important;-webkit-text-fill-color:#c51e29}
+
+/* Cabeçalho da grade por hora */
+.phrase-panel .excel-panel .excel-blocks.vos-sheet{
+  grid-template-rows:42px 56px var(--hour-tracks) 33px;
+}
+.phrase-panel .vos-sheet .sheet-band,
+.phrase-panel .vos-sheet .excel-block .excel-block-heading{
+  background:#193750;font:600 13px/1.2 "Segoe UI",sans-serif;letter-spacing:.1px;
+  border-color:#ffffff40;border-left-width:1px;
+}
+.phrase-panel .vos-sheet .excel-block:last-of-type .excel-block-heading{background:#205064}
+.phrase-panel .vos-sheet .excel-block .excel-block-heading button[data-copy-block]:not(.copy-success){
+  background:#ffffff14;border-color:#ffffff52;border-radius:7px;min-height:29px;
+  font:600 12px "Segoe UI",sans-serif;gap:7px;transition:background .15s;
+}
+.phrase-panel .vos-sheet .excel-block .excel-block-heading button[data-copy-block]:not(.copy-success):hover{background:#ffffff32}
+.phrase-panel .vos-sheet .sheet-label{padding:6px 1px 3px;gap:3px}
+.phrase-panel .vos-sheet .sheet-label:not(.needs-time,.needs-phrase,.editing,.column-hover){background:#f5f8fb}
+.phrase-panel .vos-sheet .sheet-label[role=button]:not(.needs-time,.needs-phrase,.editing,.column-hover){background:#fff}
+.phrase-panel .vos-sheet .sheet-label strong{font:700 12px/17px "Segoe UI",sans-serif}
+.phrase-panel .vos-sheet .sheet-label[role=button]:not(.needs-phrase,.needs-time) strong{
+  text-decoration:none;background:#e6f1fa;color:#14577c;border-radius:5px;padding:0 5px;
+}
+.phrase-panel .vos-sheet .sheet-label[role=button]:is(:hover,:focus-visible) strong{background:#195e86;color:white}
+.phrase-panel .vos-sheet .sheet-label.has-entry:not(.needs-time,.needs-phrase) strong{background:#d9f4ea;color:#106149}
+.phrase-panel .vos-sheet .sheet-label.has-entry::after{top:0;right:1px}
+.phrase-panel .vos-sheet .sheet-label span{font:400 clamp(9px,.63vw,11px)/1.15 "Segoe UI",sans-serif;text-wrap:balance;letter-spacing:0;color:#465e73}

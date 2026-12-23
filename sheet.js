@@ -117,7 +117,7 @@
     // Keep both copy actions within reach when the sheet scrolls horizontally.
     const copyBar=el('div','','sheet-copy-bar');
     const buttons=[...grid.querySelectorAll('button[data-copy-block]')].map(button=>({button,header:button.parentElement}));
-    const narrow=window.matchMedia('(max-width: 1199px)');
+    const narrow=window.matchMedia('(max-width: 1300px)');
     function positionCopies(){
       if(narrow.matches)scroll.before(copyBar);
       for(const {button,header} of buttons)(narrow.matches?copyBar:header).append(button);
@@ -130,24 +130,33 @@
     const corner=el('strong','Escala','sheet-band');
     grid.prepend(corner);
     // Keep a single set of editable inputs. Only its grid row changes.
-    const columns=['HORA','CRANE',...fields,'TOTAL'];
-    const labelFor=field=>legends[field]||({HORA:'Escala',CRANE:'Guindaste',TOTAL:'Paradas'})[field];
+    const columns=['HORA','REQ','CRANE','DRIVER',...E.copyFields.moves,'GUT',...E.copyFields.stops,'TOTAL','CHANGE'];
+    const labelFor=field=>legends[field]||({HORA:'Escala',REQ:'Período',CRANE:'Guindaste',DRIVER:'Operador',GUT:'Auto',TOTAL:'Paradas',CHANGE:'Alteração'})[field];
+    const req=el('select','','req-select');
+    req.setAttribute('aria-label','Requisição do período');
+    for(const value of ['NOT REQUESTED','REQUESTED'])req.append(new Option(value,value));
+    req.onchange=()=>window.vosStatement.request(req.value==='REQUESTED');
+    grid.append(req);
     for(const [index,field] of columns.entries()){
       const label=el('div','','sheet-label');label.dataset.field=field;
       label.style.gridColumn=index+1;
       label.title=E.descriptions[field]||labelFor(field);
       label.append(el('strong',field),el('span',labelFor(field)));
       if(fields.includes(field))setupHeading(label,field);
+      if(field==='REQ'){
+        label.style.cursor='pointer';
+        label.onclick=()=>{req.focus();try{req.showPicker?.();}catch{}};
+      }
       if(field==='HORA'){
         label.title='Escolher escala';
         label.lastChild.textContent='Escala ▾';
         label.append(period);
       }
       grid.append(label);
-      if(index===1)continue;
+      if(index>0&&index<4)continue;
       const total=el('div',index?'':'Total da escala','sheet-sum');
       total.dataset.field=field;
-      total.style.gridColumn=index?String(index+1):'1 / 3';
+      total.style.gridColumn=index?String(index+1):'1 / 5';
       if(index)totals.set(field,total);
       grid.append(total);
     }
@@ -174,7 +183,7 @@
     }
     for(let i=0;i<6;i++){
       const cells=new Map();
-      for(let j=1;j<columns.length;j++){
+      for(let j=2;j<columns.length;j++){
         const code=columns[j],cell=el('div','','sheet-value');
         cell.style.gridArea=(i+3)+' / '+(j+1);
         cell.dataset.field=code;cell.dataset.row=i;
@@ -190,6 +199,26 @@
             picker.value=control.value;
           };
           cell.append(picker);
+        }else if(code==='DRIVER'){
+          const picker=el('select');
+          picker.append(new Option('—',''));
+          for(const name of window.gangHours.drivers)picker.append(new Option(name,name));
+          picker.append(new Option('+ Outro operador','__new'));
+          picker.onchange=()=>{
+            const name=picker.value;
+            if(i!==active)hours.children[i].click();
+            const slot={...window.getGangPhraseContext(),...window.getVosSchedule(),hour:i};
+            if(name==='__new'){
+              picker.value=window.gangHours.driverAt(slot);
+              window.vosStatement.operator(slot);return;
+            }
+            window.gangHours.setDriver(slot,name);
+          };
+          cell.append(picker);
+        }else if(code==='CHANGE'){
+          const change=el('button');change.type='button';
+          change.onclick=()=>{select(i);window.vosStatement.change();};
+          cell.append(change);
         }else cell.onclick=()=>select(i,code);
         cells.set(code,cell);grid.append(cell);
       }
@@ -208,6 +237,10 @@
     tick();
     period.value=String(window.getVosSchedule().shift);
     const current=states[active],ctx=window.getGangPhraseContext();
+    const slot={...ctx,...window.getVosSchedule()};
+    const requested=window.vosStatement.requested(slot,states.some(r=>r.hasData));
+    grid.querySelector('.req-select').value=requested?'REQUESTED':'NOT REQUESTED';
+    grid.classList.toggle('requested',requested);
     updateHeadings(current);
     grid.style.setProperty('--active-row',String(active+3));
     grid.style.setProperty('--hour-tracks',rows.map((_,i)=>i===active?'var(--focus-height)':'var(--row-height)').join(' '));
@@ -215,21 +248,43 @@
     const summary={TOTAL:0};
     for(const r of states){
       const selected=r.index===active;
+      const key=window.vosAnalysis.keyOf({...window.getVosSchedule(),id:ctx.id,gang:ctx.gang,hour:r.index});
+      const adjust=window.gangHours.adjust(key);
+      const mph=window.vosMph.calculate(r,adjust);
+      const deficit=requested&&!mph.reason&&mph.value+1e-9<mph.target;
       const qty=delay(r);
       summary.TOTAL+=qty;
+      const gut=window.vosStatement.gut({...slot,hour:r.index},r,adjust,states);
+      summary.GUT=(summary.GUT||0)+gut;
+      for(const [code,v] of [['LOAD',adjust.load2],['DISCH',adjust.disch2]])if(v)summary[code]=(summary[code]||0)+v;
       for(const [code,cell] of rows[r.index]){
-        const data=code!=='CRANE'&&code!=='TOTAL';
+        const data=fields.includes(code);
+        if(code==='DRIVER'||code==='CHANGE'||code==='GUT'){
+          cell.classList.toggle('is-active',selected);
+          if(code==='DRIVER'){
+            const picker=cell.firstChild,name=window.gangHours.driverAt({...slot,hour:r.index});
+            if(name&&![...picker.options].some(o=>o.value===name))picker.append(new Option(name,name));
+            picker.value=name;picker.setAttribute('aria-label','Operador '+r.label);
+            cell.classList.toggle('missing-driver',requested&&r.hasData&&!!r.equipment&&!name);
+          }else if(code==='CHANGE'){
+            cell.firstChild.textContent=adjust.change||'+ Troca';
+            cell.firstChild.title='Troca, entrada ou saída · '+r.label;
+          }else cell.textContent=gut?time(gut):'';
+          continue;
+        }
         const value=r.values[code]??r.minutes[code];
         if(data&&value!=null)summary[code]=(summary[code]||0)+value;
         if(cell.hidden!==(selected&&data))cell.hidden=selected&&data;
         const missing=r.missingTimes.includes(code);
         if(selected&&data){
           const input=inputs.get(code);
+          input.classList.toggle('below-target',deficit&&['LOAD','DISCH','GBM','HCM'].includes(code)&&value!=null);
           input.classList.toggle('sheet-missing',missing);
           if(missing)input.title='Informe o tempo de '+code+' em minutos';
           continue;
         }
         cell.classList.toggle('is-active',selected);
+        cell.classList.toggle('below-target',deficit&&['LOAD','DISCH','GBM','HCM'].includes(code)&&value!=null);
         cell.classList.toggle('is-issue',r.invalid.includes(code)||missing||r.missingPhrases.includes(code));
         const shown=code==='CRANE'?pretty(r.equipment):code==='TOTAL'?(r.hasData?time(qty):''):
           r.invalid.includes(code)||missing?'!':r.values[code]??time(r.minutes[code]);
@@ -245,8 +300,8 @@
       }
     }
     for(const [code,cell] of totals){
-      const n=summary[code];
-      const shown=n==null?'—':code==='TOTAL'||states.some(r=>r.minutes[code]!=null)?time(n):n;
+      const n=requested?summary[code]:null;
+      const shown=n==null?'—':code==='TOTAL'||code==='GUT'||states.some(r=>r.minutes[code]!=null)?time(n):n;
       if(cell.textContent!==String(shown))cell.textContent=shown;
     }
   }

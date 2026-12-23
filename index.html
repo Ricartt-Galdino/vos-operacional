@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="operation.css">
   <link rel="stylesheet" href="sheet.css">
+  <link rel="stylesheet" href="statement.css">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
@@ -22,22 +23,25 @@
       <button class="nav-item" id="nav-phrases" type="button">
         <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Preenchimento
       </button>
-      <button class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
+      <button hidden style="display:none" class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
+      </button>
+      <button class="nav-item" id="nav-export" type="button" aria-haspopup="dialog">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Preencher Excel
       </button>
       <details id="other-tools"><summary>Ferramentas</summary>
       <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
         <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
       </button>
-      <button class="nav-item" id="nav-learning" type="button" aria-controls="learning-view">
+      <button hidden style="display:none" class="nav-item" id="nav-learning" type="button" aria-controls="learning-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4q4-2 8 1 4-3 8-1v12q-4-2-8 1-4-3-8-1zM10 5v12"/></svg>Aprendizado
       </button>
       <div class="sidebar-nav-settings">
         <button class="nav-item" id="nav-rates" type="button" aria-haspopup="dialog" aria-controls="rates-dialog">
           <span class="nav-icon nav-icon-sliders" aria-hidden="true"></span>Configurar tempos
         </button>
-        <button class="nav-item" id="nav-stoppages" type="button" aria-haspopup="dialog" aria-controls="phrase-manager">
+        <button hidden style="display:none" class="nav-item" id="nav-stoppages" type="button" aria-haspopup="dialog" aria-controls="phrase-manager">
           <span class="nav-icon nav-icon-pause" aria-hidden="true"></span>Frases rápidas
         </button>
       </div>
@@ -112,7 +116,9 @@
   <script src="sheet.js"></script>
   <script src="gang-hours.js"></script>
   <script src="mph.js"></script>
+  <script src="statement.js"></script>
   <script src="periods.js"></script>
+  <script src="export-vos.js"></script>
   <script src="jbs.js"></script>
 </body>
 </html>

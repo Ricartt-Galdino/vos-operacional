@@ -1,0 +1,163 @@
+/* VOS 4.0 · separação visual das abas, células de entrada e fórmulas */
+.book-nav,.book-head,.book-title,.book-save,.start-picker,.book-warning{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.book-nav{margin:0 -14px;padding:6px 14px 0;background:#eff3f9;border-block:1px solid #d6dfec;border-bottom:2px solid #292e68}
+.book-nav button,.book-main button,.book-dialog button,.book-warning button{font:600 12px/1.25 "Segoe UI",sans-serif;color:#20355a;border:1px solid #bacde1;border-radius:5px;cursor:pointer;background:white;padding:7px 12px}
+.book-nav #terno-selector{gap:4px}
+.book-nav #terno-selector:before{display:none}
+.book-nav #terno-selector button[data-gang],.book-nav>button:first-child{border:1px solid #b6c9e1;border-bottom:none;background:#dae5f4;color:#24385a;border-radius:6px 6px 0 0;padding:9px 14px;font:700 12px/1.2 "Segoe UI",sans-serif}
+.book-nav>button:first-child{text-transform:uppercase}
+#sidebar-context .sidebar-ship .sidebar-adjust-gangs{display:block;width:100%;margin-top:8px;padding:6px;background:transparent;border:0;border-top:1px solid #ffffff24;color:#c6e5f6;font:600 12px "Segoe UI",sans-serif;cursor:pointer}
+#sidebar-context .sidebar-ship .sidebar-adjust-gangs:hover{background:#ffffff14;color:white}
+.phrase-panel:not(.book-open) .book-nav #terno-selector button[data-gang][aria-pressed=true],.book-nav>button[aria-pressed=true]:first-child{background:#242e66;color:white;border-color:#242e66;box-shadow:inset 0 3px var(--accent)}
+.book-nav>button:nth-last-child(2){margin-left:auto}
+.book-nav>button:nth-last-child(-n+2){margin-bottom:5px;padding:5px 10px}
+.book-nav button:hover,.book-nav #terno-selector button[data-gang]:hover,.book-dialog button:hover,.book-main button:hover{filter:brightness(.94)}
+.phrase-panel:not(.book-open)>.book-main,.phrase-panel.book-open>:not(.vos-breadcrumb,.book-main,.book-nav),.gang-hours label:first-child,.book-warning[hidden]{display:none!important}
+.phrase-panel.book-open .breadcrumb-gang,.phrase-panel.book-open .breadcrumb-separator{display:none}
+.book-main{padding:14px 0;display:grid;grid-template-columns:minmax(300px,1fr) minmax(330px,1.45fr);gap:18px}
+.book-title{grid-column:1/-1;justify-content:space-between;border-bottom:2px solid #20355a;padding-bottom:10px}
+.book-title h2{font-size:19px;margin:0;text-transform:uppercase;color:#132d4b;letter-spacing:.4px}
+.book-form,.book-results,.book-metrics{display:grid;gap:14px;align-content:start;min-width:0}
+.book-card{background:white;color:#233b55;border:1px solid #cedae5;border-radius:6px;overflow:hidden;min-width:0}
+.book-card h4{margin:0;background:#eef3f9;color:#243866;font:700 12px/1.4 "Segoe UI",sans-serif;letter-spacing:.45px;text-transform:uppercase;padding:7px 11px}
+.book-card>div,.book-card label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;border-top:1px solid #e5ebf3;padding:5px 11px;font:12px/1.35 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.book-card label{display:grid;grid-template-columns:minmax(110px,1fr) minmax(172px,1.2fr);padding:0 0 0 11px;font-weight:600}
+.book-card input{margin:0;min-width:0;width:100%;box-sizing:border-box;border:none;border-left:1px solid #ede2b4;padding:5px 9px;border-radius:0;background:#fff7db;font:13px/1.4 "Segoe UI",sans-serif;color:#163b68}
+.book-card input:focus{outline:2px solid #1969ac;outline-offset:-2px;background:white}
+.book-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.book-main .mph-gauges>div{padding:15px 0}
+.book-save{justify-content:flex-end;font-size:12px;color:#365770}
+.book-save button,.book-nav>button:last-child,.change-form button,.start-picker button{background:#223e67;color:white;border-color:#223e67}
+.book-dialog{padding:16px 20px;width:min(560px,95vw);max-height:90vh;border:0;border-radius:12px;color:#17344e;background:white;font:13px/1.5 "Segoe UI",sans-serif}
+.book-dialog::backdrop{background:#0b233b88}
+.book-head{position:sticky;top:-16px;z-index:2;background:white;margin-top:-16px;padding:12px 0;border-bottom:1px solid #dce5ed;justify-content:space-between;font-size:16px}
+.book-head button{font-size:20px;line-height:1;padding:6px 10px}
+.book-period{display:grid;gap:8px;grid-template-columns:1fr auto 140px;align-items:center;padding:5px;border-bottom:1px solid #dde6f0}
+.book-period.current{background:#e3f0ff}
+.book-period button,.book-dialog .book-issue{text-align:left;border:0;background:transparent;color:#145784}
+.book-dialog .book-issue{display:block;line-height:1.6;border-bottom:1px solid #dae6ef;width:100%}
+.book-dialog :is(.book-issue,.book-period button):hover{background:#e9f4ff}
+.book-dialog :is(input,select){min-width:0;border:1px solid #c6d4e2;background:#fbfcff;color:#17344e;font:12px "Segoe UI";padding:6px;border-radius:5px}
+.book-dialog select:has(option[value="1"]:checked){color:#146440;background:#e4f6ee}
+.book-dialog.period-view{width:min(1700px,97vw)}
+.period-view .book-head{z-index:3}
+.scale-table{overflow:auto;max-height:60vh;border:1px solid #c4d1df}
+.scale-group,.scale-table .scale-label{min-width:1170px}
+.scale-table .book-period{grid-template-columns:260px 150px 50px 95px;background:#f5f7fb;border-block:1px solid #d2e0ec;margin-top:4px;padding:3px}
+.scale-table .current{background:#e2edff;box-shadow:inset 3px 0 var(--accent)}
+.scale-table .scale-row{display:grid;grid-template-columns:60px 60px 100px repeat(21,minmax(0,1fr)) 60px;align-items:stretch;font:11px/1.25 "Segoe UI",sans-serif;color:#203555;text-align:center;background:white;border:0;padding:0;gap:0;width:100%;border-radius:0}
+.scale-row>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 0;border-right:1px dotted #aac4d6;border-bottom:1px dotted #aac4d6}
+.scale-table .scale-label{background:#302f76;color:white;position:sticky;top:0;z-index:1}
+.scale-table .scale-label b{padding-block:8px}
+.scale-table .scale-total{background:#eef2fa}
+.scale-table .scale-on button.scale-row{background:#e0f4fb}
+.scale-table .scale-row:hover:not(.scale-label,.scale-total){background:#cce3ff;filter:none}
+.scale-group:not(.scale-on) .scale-total b:not(:first-child){color:transparent}
+.scale-table .book-period button:last-child{font-size:11px}
+.start-picker{margin-top:14px}
+.change-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-top:14px}
+.change-form label{display:grid;gap:4px}
+.change-form label:nth-child(3),.change-form p{grid-column:1/-1}
+.change-form button{grid-column:2}
+.change-form :disabled,.gang-hours button:disabled{opacity:.55;cursor:default}
+.book-warning{background:#fff6db;color:#774900;font-size:13px;padding:6px 10px;margin-block:6px;justify-content:space-between}
+.book-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
+.book-summary .book-card{border-radius:4px}
+.book-summary .book-card h4{font-size:11px;background:#f2f5fa;padding:4px 8px;text-align:center;border-bottom:1px solid #aabbd1}
+.book-summary .book-card>div{padding:2px 9px;font-size:12px;border:0}
+.book-summary .book-card>div b{color:#164f75}
+.book-summary .book-card>div b[class]{min-width:42px;text-align:center;padding:0 3px;border-radius:3px}
+.book-summary .book-card>div b.at-goal{color:#145732;background:#c5efba}
+.book-summary .book-card>div b.near-goal{color:#664000;background:#ffe18a}
+.book-summary .book-card>div b.under-goal{color:#8c1815;background:#ffd3cc}
+.book-dialog p{color:#435c75;letter-spacing:0;font:13px/1.5 "Segoe UI",sans-serif}
+.book-summary .book-card>div{font-size:11px;padding:4px 6px;gap:2px}
+.book-summary .book-card h4{font-size:10px;white-space:nowrap;padding:5px 2px}
+.book-summary{grid-template-columns:1fr 1.24fr .74fr;gap:4px}
+.book-open .book-nav>button:first-child[aria-pressed=true],.phrase-panel .vos-sheet .excel-block:last-of-type .excel-block-heading{background:#292e68!important;color:white!important}
+.book-open .book-nav #terno-selector button[aria-pressed=true]{background:#dae5f4!important;color:#24385a!important}
+.phrase-panel .sheet-remarks{padding:5px 10px;color:white;font-size:13px}
+.phrase-panel .sheet-remarks span{color:#f1f5ff}
+.phrase-panel .sheet-remarks #phrase-copy:not(:disabled){background:white;color:#272e69}
+.phrase-panel .sheet-remarks #phrase-copy:not(:disabled):hover{background:#deecff;color:#213968}
+.phrase-panel .vos-sheet .sheet-label[data-field=HSC] span{font-size:9px}
+.phrase-panel .vos-sheet .sheet-label[data-field=CMO] span{letter-spacing:-.25px}
+.phrase-panel .vos-sheet .sheet-value.is-active:not(.is-issue){background:var(--row-tint);box-shadow:inset 0 2px var(--accent),inset 0 -2px var(--accent)}
+.phrase-panel .vos-sheet .sheet-value.is-active.missing-driver{background:#fff1d3}
+.phrase-panel .period-strip{display:grid;grid-template-columns:minmax(180px,20%) minmax(320px,33%) 1fr;gap:10px}
+.phrase-panel .period-strip .period-list{min-width:0;max-width:100%;margin:0}
+.phrase-panel .period-strip .period-line{min-height:94px;flex-basis:100%}
+.phrase-panel .period-strip .period-line.no-request:not([aria-current]){background:#f6f7fa}
+.gang-hours{margin:6px 0 9px}
+.gang-hours button{min-height:28px}
+.phrase-panel .excel-panel .excel-blocks.vos-sheet{
+ min-width:1320px;grid-template-columns:64px 35px 72px 112px repeat(7,minmax(0,1fr)) 54px repeat(12,minmax(0,1fr)) 54px 66px;
+ grid-template-rows:36px 51px var(--hour-tracks) 30px;--row-height:30px;--focus-height:38px
+}
+.phrase-panel .vos-sheet .sheet-band{grid-column:1/5}
+.phrase-panel .vos-sheet .excel-block:first-of-type .excel-block-heading{grid-column:5/13}
+.phrase-panel .vos-sheet .excel-block:last-of-type .excel-block-heading{grid-column:13/27}
+.phrase-panel .vos-sheet .sheet-band,.phrase-panel .vos-sheet .excel-block .excel-block-heading,.phrase-panel .sheet-remarks{background:#302f76}
+.phrase-panel .excel-content .vos-sheet .excel-block .excel-cells[data-block=moves]{grid-column:5/12}
+.phrase-panel .excel-content .vos-sheet .excel-block .excel-cells[data-block=stops]{grid-column:13/25}
+.phrase-panel .vos-sheet .sheet-label{padding:4px 0;gap:1px}
+.phrase-panel .vos-sheet .sheet-label span{font-size:10px;overflow-wrap:anywhere}
+.phrase-panel .vos-sheet .sheet-label[data-field=REQ] span{display:none}
+.phrase-panel .vos-sheet .sheet-label[data-field=REQ]{justify-content:center}
+.phrase-panel .vos-sheet .sheet-label[data-field=GUT] span{font-size:9px}
+.phrase-panel .vos-sheet [data-field=CRANE]{left:99px}
+.phrase-panel .vos-sheet [data-field=DRIVER]{position:sticky;left:171px;z-index:3;border-right:2px solid #b4cadf}
+.phrase-panel .vos-sheet .sheet-label[data-field=REQ],.vos-sheet .req-select{position:sticky;left:64px;z-index:3}
+.phrase-panel .vos-sheet .req-select{
+  grid-area:3/2/9/3;writing-mode:vertical-rl;transform:rotate(180deg);width:100%;height:100%;min-width:0;min-height:0;appearance:none;cursor:pointer;
+  border:0;border-inline:1px solid #c6d6e3;border-radius:0;background:#eef2f6;color:#556880;text-align:center;font:700 11px "Segoe UI",sans-serif;padding:0
+}
+.phrase-panel .vos-sheet.requested .req-select{background:#d4f1f7;color:#124063}
+.phrase-panel .vos-sheet .req-select:hover{box-shadow:inset 0 0 0 2px #36769c}
+.vos-sheet .req-select option{writing-mode:horizontal-tb}
+.phrase-panel .vos-sheet .sheet-label[data-field=REQ]::after{content:"▾";color:#346184}
+.vos-sheet [data-field=DRIVER] select,.vos-sheet [data-field=CHANGE] button{width:100%;min-width:0;height:100%;padding:0 3px;font:600 11px "Segoe UI",sans-serif;border:0;background:transparent;color:inherit;text-align:center;cursor:pointer}
+.vos-sheet [data-field=DRIVER] option{color:#21364a;background:white}
+.phrase-panel .vos-sheet .sheet-value.missing-driver{background:#fff1d3;color:#7e5200}
+.phrase-panel .vos-sheet.requested .sheet-value:not(.is-active,.is-issue,.missing-driver,:hover,[data-field=TOTAL],[data-field=GUT]){background:#e3f6fc;color:#1d445f;border-color:#b5d2df}
+.phrase-panel .vos-sheet .sheet-value[data-field=GUT]{color:#566376;background:#e8ebee}
+.phrase-panel .sheet-scroll{scroll-padding-left:283px}
+@media(max-width:1450px){
+ .phrase-panel .period-strip{grid-template-columns:minmax(174px,18%) minmax(300px,34%) 1fr}
+ .phrase-panel .vos-sheet .sheet-label span{font-size:9px}
+}
+@media(min-width:1200px) and (max-width:1630px){
+ .phrase-panel .excel-panel .excel-blocks.vos-sheet{min-width:1060px;grid-template-columns:58px 32px 63px 94px repeat(7,minmax(0,1fr)) 40px repeat(12,minmax(0,1fr)) 46px 0}
+ .phrase-panel .vos-sheet [data-field=CRANE]{left:90px}
+ .phrase-panel .vos-sheet [data-field=DRIVER]{left:153px}
+ .phrase-panel .vos-sheet [data-field=CHANGE]{display:none}
+ .phrase-panel .vos-sheet .sheet-label span{font-size:9px;letter-spacing:-.25px;line-height:1.05}
+ .phrase-panel .vos-sheet .excel-block .excel-block-heading{font-size:11px;padding:4px 6px}
+ .phrase-panel .vos-sheet .excel-block .excel-block-heading button[data-copy-block]:not(.copy-success){font-size:11px;padding-inline:6px}
+ .phrase-panel .vos-sheet .sheet-label[data-field=REQ],.phrase-panel .vos-sheet .req-select{left:58px}
+ .phrase-panel .vos-sheet .sheet-label strong{font-size:11px}
+ .phrase-panel .vos-sheet .sheet-label[role=button] strong{padding-inline:2px!important}
+ .phrase-panel .vos-sheet .sheet-value,.phrase-panel .vos-sheet .excel-block .excel-cells input{font-size:11px}
+ .phrase-panel .vos-sheet .sheet-value select{font-size:10px;padding:0}
+}
+@media(min-width:1200px) and (max-width:1300px){
+ .sheet-copy-bar{display:flex;gap:6px;padding:5px 0}
+ .sheet-copy-bar button[data-copy-block]{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;color:#273c68;background:#edf3fa;border:1px solid #d5deee;padding:6px;border-radius:4px}
+ .sheet-copy-bar svg{width:14px;height:14px}
+}
+@media(max-width:1150px){
+ .phrase-panel .period-strip{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+ .phrase-panel .period-strip .mph-panel{grid-column:1/-1}
+ .book-main{grid-template-columns:1fr}
+}
+@media(max-width:680px){
+ .phrase-panel .period-strip{display:flex;flex-direction:column;align-items:stretch}
+ .phrase-panel .period-strip .mph-panel{flex:auto}
+ .book-metrics{grid-template-columns:1fr}
+ .book-nav #terno-selector{overflow:auto;flex-wrap:nowrap;min-width:0;width:100%}
+ .book-nav #terno-selector button[data-gang]{white-space:nowrap}
+ .phrase-panel .vos-sheet [data-field=DRIVER],.phrase-panel .vos-sheet [data-field=CRANE],.phrase-panel .vos-sheet .sheet-band{position:static}
+ .phrase-panel .sheet-scroll{scroll-padding-left:99px}
+ .book-period{grid-template-columns:1fr 126px}
+ .book-period span{display:none}
+}

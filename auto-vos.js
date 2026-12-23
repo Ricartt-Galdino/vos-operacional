@@ -4,7 +4,7 @@
   const host=document.getElementById('ships-view');
   const key='vos-auto-ships-v1';
   let state={count:1,ships:Array.from({length:3},()=>({name:'',gangs:1}))};
-  try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&[1,2,3].includes(saved.count)&&Array.isArray(saved.ships)&&saved.ships.length===3){state={count:saved.count,ships:saved.ships.map(s=>({predicted:s?.predicted,imported:s?.imported===true,side:typeof s?.side==='string'?s.side:'',loa:typeof s?.loa==='string'?s.loa:'',berth:typeof s?.berth==='string'?s.berth:'',id:typeof s?.id==='string'?s.id:'',name:typeof s?.name==='string'?s.name.slice(0,100):'',gangs:[1,2,3,4,5].includes(s?.gangs)?s.gangs:1,equipment:Array.isArray(s?.equipment)?s.equipment.slice(0,5).map(v=>['STS01','STS02','MHC03','MHC05','MHC06'].includes(v)?v:'') : []}))};}}catch{}
+  try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&[1,2,3].includes(saved.count)&&Array.isArray(saved.ships)&&saved.ships.length===3){state={count:saved.count,ships:saved.ships.map(s=>({vos:s?.vos,predicted:s?.predicted,imported:s?.imported===true,side:typeof s?.side==='string'?s.side:'',loa:typeof s?.loa==='string'?s.loa:'',berth:typeof s?.berth==='string'?s.berth:'',id:typeof s?.id==='string'?s.id:'',name:typeof s?.name==='string'?s.name.slice(0,100):'',gangs:[1,2,3,4,5].includes(s?.gangs)?s.gangs:1,equipment:Array.isArray(s?.equipment)?s.equipment.slice(0,5).map(v=>['STS01','STS02','MHC03','MHC05','MHC06'].includes(v)?v:'') : []}))};}}catch{}
   state.ships.forEach((ship,index)=>{ship.id=ship.id||('navio-'+index+'-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)));});
   const expandedShips=new Set();
   try{const saved=JSON.parse(localStorage.getItem('vos-expanded-ships-v1'));if(Array.isArray(saved))saved.forEach(id=>expandedShips.add(id));else if(state.ships[0]?.name.trim())expandedShips.add(state.ships[0].id);}catch{if(state.ships[0]?.name.trim())expandedShips.add(state.ships[0].id);}
@@ -62,7 +62,7 @@
       const clean=value=>String(value||'').replace(/[\t\r\n]+/g,' ').trim();
       const berth=clean(ship.berth);
       const pier=/^(?:JBS\s*)?0*([1-4])$/i.exec(berth);
-      const values=[ship.name,'','','',pier?'JBS '+pier[1]:berth,ship.side,ship.loa].map(clean);
+      const values=[ship.name,ship.vos?.line||'',ship.vos?.voyage||'',ship.vos?.service||'',pier?'JBS '+pier[1]:berth,ship.side,ship.loa].map(clean);
       if(!values[0]){input.focus();input.reportValidity();return;}
       const plainValues=[...values];
       // A fórmula retorna texto mesmo quando a célula de destino está formatada como data.
@@ -148,7 +148,7 @@
     $('gang-preview').replaceChildren();
     if(closing){
       const note=document.createElement('small');
-      note.textContent='Encerrar '+Array.from({length:state.ships[activeShip].gangs-draftCount},(_,i)=>gangLabel(draftCount+i+1)).join(', ')+'? A produção continua na Visão geral e na Análise.';
+      note.textContent='Fechar '+Array.from({length:state.ships[activeShip].gangs-draftCount},(_,i)=>gangLabel(draftCount+i+1)).join(', ')+'? Os registros ficam salvos e reaparecem quando você reabrir os ternos.';
       $('gang-preview').append(note);return;
     }for(let n=1;n<=draftCount;n++){const badge=document.createElement('span');badge.textContent=gangLabel(n);$('gang-preview').append(badge);}
   }
@@ -158,15 +158,16 @@
   const configure=document.createElement('button');
   configure.type='button';configure.className='av-quiet';configure.textContent='Ajustar ternos';
   $('terno-selector').after(configure);
-  configure.onclick=()=>{
-    const i=state.ships.findIndex(s=>s.id===window.getGangPhraseContext()?.id);
+  window.adjustVosGangs=id=>{
+    const i=state.ships.findIndex(s=>s.id===id);
     if(i>=0)openShip(i);
   };
+  configure.onclick=()=>window.adjustVosGangs(window.getGangPhraseContext()?.id);
   $('gang-confirm').addEventListener('click',()=>{
     const ship=state.ships[activeShip];
     ship.gangs=draftCount;save();dialog.close();renderCards();
     const ctx=window.getGangPhraseContext();
-    if(document.body.dataset.view==='phrases'&&ctx?.id===ship.id){
+    if(ctx?.id===ship.id){
       const gang=Math.min(ctx.gang,ship.gangs);
       window.setGangPhraseContext({...ctx,gang,equipment:ship.equipment?.[gang-1]||''});
       configure.focus();
@@ -352,6 +353,18 @@
   window.addEventListener('vos-context',event=>{for(const card of document.querySelectorAll('.ship-card')){card.classList.toggle('ship-current',card.dataset.ship===event.detail.id);for(const b of card.querySelectorAll('[data-gang]'))b.classList.toggle('gang-current',card.dataset.ship===event.detail.id&&Number(b.dataset.gang)===event.detail.gang);}});
   const suggestedShips=['CAPE ALTIUS','XIN WEI HAI','CMA CGM MISSISSIPPI','LOG-IN EVOLUTION','COSTA DIADEMA','JAZAN','LOG-IN RESILIENTE','MARIA H','MAERSK PANGANI','MSC JAGUAR IX','GSL NINGBO','TENO','MSC LICIA X','ACASTOS','LOG-IN EXPERIENCE','NC BREDA','LOG-IN JACARANDA'];
   const suggestionList=document.getElementById('ship-suggestions');suggestedShips.forEach(name=>{const option=document.createElement('option');option.value=name;suggestionList.append(option);});
+  window.updateVosShip=(id,patch)=>{
+    const ship=state.ships.find(s=>s.id===id);
+    if(!ship)return false;
+    const before={...ship};
+    Object.assign(ship,patch);
+    save();
+    if(fleetVersion!==JSON.stringify(state)||!state.ships.includes(ship)){
+      Object.assign(ship,before);return false;
+    }
+    if(patch.gangs||patch.name||patch.berth!==undefined)renderCards();
+    return true;
+  };
   window.applyImportedFleet=(fleet,id)=>{
     state=fleet;fleetVersion=JSON.stringify(fleet);
     confirmedNames.add(id);expandedShips.clear();expandedShips.add(id);saveExpansion();

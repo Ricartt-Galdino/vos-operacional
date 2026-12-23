@@ -235,7 +235,24 @@
   const ternoSelector=document.createElement('div');ternoSelector.id='terno-selector';ternoSelector.setAttribute('aria-label','Selecionar terno');schedule.prepend(ternoSelector);ternoSelector.setAttribute('role','group');
   const accentByGang={1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#7c3aed',5:'#0e7490'};
   function updateAccent(gang){const accent=accentByGang[Number(gang)]||accentByGang[1];document.documentElement.style.setProperty('--accent',accent);document.documentElement.style.setProperty('--accent-soft',Number(gang)===2?'#dcfce7':Number(gang)===3?'#fef3c7':'#dbeafe');document.documentElement.dataset.terno=String(gang||1);}
-  function renderTernoSelector(){ternoSelector.replaceChildren();if(!gangContext)return;let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}const ship=fleet?.ships?.find(s=>s.id===gangContext.id);const count=Math.max(1,Math.min(5,Math.max(ship?.gangs||1,gangContext.gang)));for(let n=1;n<=count;n++){if(n>ship?.gangs&&n!==gangContext.gang)continue;const b=document.createElement('button');b.type='button';b.textContent=gangLabel(n)+(n>ship?.gangs?' · Encerrado':'');b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));b.addEventListener('click',()=>{if(n===Number(gangContext.gang))return;const equipment=ship?.equipment?.[n-1]||'';window.setGangPhraseContext({...gangContext,gang:n,equipment});});ternoSelector.append(b);}}
+  function renderTernoSelector(){
+    ternoSelector.replaceChildren();if(!gangContext)return;
+    const ship=window.vosAnalysis?.fleet().find(s=>s.id===gangContext.id);
+    if(!ship)return;
+    for(let n=1;n<=ship.gangs;n++){
+      const b=document.createElement('button');b.type='button';
+      b.textContent=['1ST','2ND','3RD','4TH','5TH'][n-1]+' GANG';
+      b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);
+      b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));
+      b.title=gangLabel(n);
+      b.addEventListener('click',()=>{
+        window.vosStatement?.close();
+        if(n===Number(gangContext.gang))return;
+        window.setGangPhraseContext({...gangContext,gang:n,equipment:ship.equipment?.[n-1]||''});
+      });
+      ternoSelector.append(b);
+    }
+  }
   function renderGlobalShips(){const select=$('global-ship-select');if(!select)return;let fleet;try{fleet=JSON.parse(localStorage.getItem('vos-auto-ships-v1'));}catch{}select.replaceChildren();(fleet?.ships||[]).slice(0,fleet?.count||3).filter(s=>s?.name?.trim()).forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.name.trim();option.selected=gangContext?.id===s.id;select.append(option);});}
   function showCopyToast(message,color){let toast=$('copy-toast');if(!toast){toast=document.createElement('div');toast.id='copy-toast';document.body.append(toast);}toast.setAttribute('role','status');toast.style.background=color;toast.textContent=message;toast.classList.add('show');clearTimeout(showCopyToast.timer);showCopyToast.timer=setTimeout(()=>toast.classList.remove('show'),2500);}
   function updateBreadcrumb(){

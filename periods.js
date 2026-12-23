@@ -35,8 +35,9 @@
     const others=[],ship=window.vosAssistant.ship();
     const slots=new Set(Object.keys(read(key)).map(Number).filter(t=>Number.isFinite(t)&&Math.abs(t)<8640000000000000));
     const texts=R.texts(),values=read(sources[2]),events=read(sources[3]);
-    for(const k of new Set([...Object.keys(texts),...Object.keys(values),...Object.keys(events)])){
-      if(!texts[k]?.trim?.()&&!Object.keys(values[k]||{}).length&&!events[k]?.length)continue;
+    const changes=Object.entries(read(sources[4])).filter(([,b])=>b?.mph?.change).map(([k])=>k);
+    for(const k of new Set([...Object.keys(texts),...Object.keys(values),...Object.keys(events),...changes])){
+      if(!texts[k]?.trim?.()&&!Object.keys(values[k]||{}).length&&!events[k]?.length&&!E.mphData(k)?.change)continue;
       let tuple;
       try{tuple=JSON.parse(k);}catch{continue;}
       if(!Array.isArray(tuple))continue;
@@ -51,6 +52,7 @@
       const t=stamp({date,shift});
       if(Number.isFinite(t))slots.add(t);
     }
+    for(const t of window.vosStatement.slots(ship,ctx.gang))slots.add(t);
     slots.delete(time);
     const items=new Map();
     for(const t of slots){
@@ -84,7 +86,8 @@
     const times=[...items.keys()].sort((a,b)=>a-b);
     window.gangHours.render(ctx);
     window.vosMph.render(ctx,times,items,now,history.others.map(p=>({...p,adjust:window.gangHours.adjust(p.key)})));
-    const sig=JSON.stringify([key,now,times.map(t=>{
+    const ship=window.vosAssistant.ship();
+    const sig=JSON.stringify([key,now,ship?.vos?.requests,ship?.vos?.start,times.map(t=>{
       const {load,disch,delay,hours}=items.get(t);
       return [t,load,disch,delay,hours];
     })]);
@@ -97,14 +100,17 @@
     list.replaceChildren();notice.textContent='';
     times.forEach((t,i)=>{
       const stats=items.get(t);
-      for(const k in all)all[k]+=stats[k];
+      const req=window.vosStatement.requested({...ctx,...period(t)},!!stats.hours,ship);
+      if(req)for(const k in all)all[k]+=stats[k];
       const current=t===now;
       const row=el(current?'div':'button','','period-line');
       const p=period(t),date=p.date.split('-').reverse().join('/');
       const range=pad(p.shift)+':00 – '+pad(p.shift+6)+':00';
       const progress=el('small',stats.hours+'/6 h');
       progress.style.setProperty('--filled',stats.hours/6*100+'%');
-      row.append(el('strong',(i+1)+'º período'),el('time',date),el('b',range),progress,el('span',amount(stats)));
+      const num=1+(t-(ship?.vos?.start??times[0]))/21600000;
+      row.append(el('strong',num>0&&num<=16?num+'º período':'Fora do VOS'),el('time',date),el('b',range),progress,el('span',amount(stats)));
+      row.classList.toggle('no-request',!req);
       row.title=label(p)+' · '+amount(stats);
       if(current)row.setAttribute('aria-current','true');
       else{row.type='button';row.onclick=()=>open(t);}

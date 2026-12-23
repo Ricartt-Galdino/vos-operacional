@@ -63,6 +63,11 @@
         item.addEventListener('click',()=>open(n));gangs.append(item);
       }
       card.append(gangs);sideContext.append(card);
+      const adjust=document.createElement('button');
+      adjust.type='button';adjust.className='sidebar-adjust-gangs';
+      adjust.textContent='Ajustar ternos';
+      adjust.onclick=()=>window.adjustVosGangs(ship.id);
+      card.append(adjust);
     });
   }
   window.addEventListener('vos-context',event=>{activeContext=event.detail;lastGangByShip.set(activeContext.id,activeContext.gang);renderShipShortcuts();});

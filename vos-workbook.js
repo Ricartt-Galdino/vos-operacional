@@ -25,7 +25,7 @@
       files.set(path,p);
       p+=46+length+u16(p+30)+u16(p+32);
     }
-    async function xml(path){
+    async function xml(path,withSource=false){
       const pos=files.get(path);
       if(pos===undefined)bad();
       const offset=u32(pos+42),size=u32(pos+24),method=u16(pos+10);
@@ -55,9 +55,44 @@
       if(/<!DOCTYPE|<!ENTITY/i.test(raw))bad();
       const doc=new DOMParser().parseFromString(raw,'application/xml');
       if(doc.getElementsByTagName('parsererror').length)bad();
-      return doc;
+      return withSource?{doc,raw}:doc;
     }
-    return {xml,files};
+    // Copy local ZIP records verbatim except the XML parts explicitly edited.
+    // Rebuild their directory offsets without converting or running any VBA.
+    async function rewrite(changes){
+      if(u16(end+4)||u16(end+6)||p!==end||u32(end+12)+u32(end+16)!==end)bad();
+      const entries=[...files].map(([path,pos])=>({path,pos,start:u32(pos+42)})).sort((a,b)=>a.start-b.start);
+      const chunks=[],directory=[];
+      let offset=0;
+      for(const [i,{path,pos,start}] of entries.entries()){
+        const next=entries[i+1]?.start??u32(end+16);
+        if(next<=start||u32(start)!==0x04034b50||u16(pos+8)&1||u32(pos+24)===0xffffffff)bad();
+        const headEnd=start+30+u16(start+26)+u16(start+28);
+        if(headEnd+u32(pos+20)>next||decode(bytes.subarray(start+30,start+30+u16(start+26)))!==path)bad();
+        const central=bytes.slice(pos,pos+46+u16(pos+28)+u16(pos+30)+u16(pos+32));
+        const dir=new DataView(central.buffer);
+        dir.setUint32(42,offset,true);
+        directory.push(central);
+        if(!changes.has(path)){
+          chunks.push(bytes.subarray(start,next));offset+=next-start;continue;
+        }
+        const data=new TextEncoder().encode(changes.get(path));
+        const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+        let crc=-1;
+        for(const byte of data)crc=table[(crc^byte)&255]^(crc>>>8);
+        const header=bytes.slice(start,headEnd),local=new DataView(header.buffer);
+        for(const [v,b] of [[local,6],[dir,8]]){
+          v.setUint16(b,v.getUint16(b,true)&~8,true);
+          v.setUint16(b+2,8,true);v.setUint32(b+8,~crc,true);
+          v.setUint32(b+12,packed.length,true);v.setUint32(b+16,data.length,true);
+        }
+        chunks.push(header,packed);offset+=header.length+packed.length;
+      }
+      const tail=bytes.slice(end);
+      new DataView(tail.buffer).setUint32(16,offset,true);
+      return new Blob([...chunks,...directory,tail],{type:'application/vnd.ms-excel.sheet.macroEnabled.12'});
+    }
+    return {xml,files,rewrite};
   }
   const nodes=(doc,tag)=>Array.from(doc.getElementsByTagNameNS('*',tag));
   const rich=node=>nodes(node,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('').replace(/_x000[Dd]_/g,'\r');
@@ -155,6 +190,12 @@
         mph.first=timestamp(c.G7,epoch);
         mph.last=timestamp(c.G8,epoch);
         mph.change=str(c['AH'+n]);
+        if(mph.change&&typeof c['AI'+n]==='number'){
+          const offset=(Math.round(c['AI'+n]*1440)-(shift+block*6+i)*60+1440*5)%1440;
+          if(offset<=60)mph.changeMinute=offset|| (mph.change==='ENTROU'?0:60);
+        }
+        if(c['G'+(19+block*9)]!=null)mph.requested=str(c['G'+(19+block*9)])==='REQUESTED';
+        mph.gut=Math.round((Number(c['R'+n])||0)*1440);
         if(second&&str(c['AH'+n]).toUpperCase()==='TROCA'){
           mph.second=second;
           mph.share=c['AH'+(159+n)];
@@ -236,6 +277,11 @@
     const reference=timestamp(c.C14,epoch)??timestamp(c.C13,epoch);
     const berth=str(c.C8).replace(/^(?:JBS\s*)?0*([1-4])$/i,'0$1');
     const ship={name:str(c.C4),berth,side:str(c.C9),loa:str(c.C10).replace('.',',')};
+    ship.vos={line:str(c.C5),voyage:str(c.C6),service:str(c.C7)};
+    for(let i=12;i<=17;i++){
+      const t=timestamp(c['C'+i],epoch);
+      if(Number.isFinite(t))ship.vos['C'+i]=new Date(t).toISOString().slice(0,16);
+    }
     const predicted={};
     for(const [code,address] of Object.entries({LOAD:'F5',DISCH:'F4',HCM:'F6'})){
       const value=c[address];
@@ -291,7 +337,7 @@
     }
     return result;
   }
-  window.vosWorkbook={read:f=>read(f),planning,moves:f=>read(f,'moves')};
+  window.vosWorkbook={read:f=>read(f),planning,moves:f=>read(f,'moves'),archive,nodes,rich,cells,cols,codes,firstDate,timestamp};
   const key=id=>'vos-cpd-v1:'+id;
   function saved(id){try{return JSON.parse(localStorage.getItem(key(id)));}catch{return null;}}
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}
