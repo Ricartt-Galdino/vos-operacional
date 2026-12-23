@@ -395,3 +395,38 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 .mph-family label{font-size:13px}
 .mph-dialog{max-height:90vh;overflow-y:auto}
 .mph-head{gap:6px 9px}
+.mph-dialog:has(.mph-analysis){width:min(560px,94vw)}
+.mph-analysis{display:grid;gap:6px}
+.mph-analysis summary{cursor:pointer;list-style:none;font-size:13px;color:#254761;padding:7px 0}
+.mph-analysis summary:before{content:"▸";color:#57758a}
+.mph-analysis details[open]>summary:before{content:"▾"}
+.mph-explanation{border-top:1px solid #e1e9ef}
+.mph-explanation summary{display:grid;grid-template-columns:10px 1fr auto auto;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.mph-analysis .mph-explanation :is(p,small){display:block;margin:0 0 6px 18px;line-height:1.45}
+.mph-state{display:inline-block;font:600 12px "Segoe UI",sans-serif;padding:3px 7px;border-radius:5px}
+.mph-state[hidden]{display:none}
+.mph-state.met{background:#e7f7ee;color:#106648}
+.mph-state.full{background:#e7f3fc;color:#165579}
+.mph-state.partial{background:#fff4de;color:#895011}
+.mph-state.low{background:#ffede9;color:#943322}
+.mph-shifts>summary{font-weight:600}
+.mph-shifts>summary:before{margin-right:8px}
+@media(max-width:560px){
+ .mph-explanation summary{grid-template-columns:10px 1fr auto}
+ .mph-explanation summary b{grid-column:2/4;justify-self:start}
+}
+.mph-dialog form p{font-weight:400;letter-spacing:normal;line-height:1.45}
+.imp-audit{background:#fffbef;border:1px solid #ebdbb5;padding:10px 12px;border-radius:7px;color:#674811}
+.imp-audit summary{font-weight:600;cursor:pointer}
+.imp-audit div,.imp-audit small{display:block;margin-top:6px;line-height:1.45;overflow-wrap:anywhere}
+.imp-audit div{padding-top:7px;border-top:1px solid #ebdbb5;font-size:13px}
+.mph-volume{display:grid;gap:5px;padding:10px;border:1px solid #dae6ef;border-radius:7px;font-size:13px}
+.mph-volume div{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.mph-volume div b{text-align:center}
+.mph-volume .mph-state{justify-self:end}
+.gang-hours{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0;color:#496278;font:600 11px "Segoe UI",sans-serif}
+.gang-hours label{display:flex;align-items:center;gap:6px}
+.gang-hours input,.gang-hours button{padding:5px 7px;background:#fff;color:#214562;font:12px "Segoe UI",sans-serif;border:1px solid #ccdbe8;border-radius:6px}
+.gang-hours button{cursor:pointer;background:#eff6fc;font-weight:600}
+.gang-hours button:hover{border-color:#5783a5}
+.gang-hours span{color:#805215}

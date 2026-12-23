@@ -57,6 +57,7 @@
       if(ship.berth&&form.berth&&ship.berth!==form.berth)throw Error('O berço difere do cadastro. Confira a operação antes de juntar os horários.');
       ship.berth ||= form.berth;
       ship.side ||= book.ship.side;ship.loa ||= book.ship.loa;
+      if(book.ship.predicted)ship.predicted={...ship.predicted,...book.ship.predicted};
       ship.equipment ||= [];
     }
     const rows=[],preview=new Map(),summary=[],notes=[...book.warnings];
@@ -238,6 +239,19 @@
       const kept=rows.length-count;
       const title=el('div','','av-split');title.append(el('h3','Prévia da operação'),el('strong',count+' para importar · '+kept+' já salvos'));
       result.append(title);
+      if(book.verification?.length){
+        const audit=el('details','','imp-audit');
+        const count=error=>book.verification.filter(i=>!!i.error===error).reduce((s,i)=>s+i.count,0);
+        audit.append(el('summary','Verificação do Excel · '+count(true)+' para corrigir · '+count(false)+' avisos'),
+          el('small','Arquivo completo na última gravação. A seleção abaixo não altera estes resultados.'));
+        for(const item of book.verification){
+          const line=el('div');
+          line.append(el('b',(item.error?'Corrigir':'Conferir')+' · '+item.title+(item.count>1?' ('+item.count+')':'')));
+          if(item.detail)line.append(el('small',item.detail));
+          audit.append(line);
+        }
+        result.append(audit);
+      }
       if(kept)result.append(el('small','Horários já preenchidos no site serão mantidos por inteiro.'));
       for(const row of rows){
         const note=row.skip?'Já salvo no site. Será mantido.':row.issues.join(' · ');

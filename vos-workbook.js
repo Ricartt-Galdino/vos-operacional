@@ -151,6 +151,10 @@
         // and ENTROU/SAIU/TROCA. R (GUT) is a different deduction.
         const mph={outside:Math.round((Number(c['AM'+n])||0)*1440),
           load2:Number(c['AK'+n])||0,disch2:Number(c['AL'+n])||0};
+        mph.driver=str(c['I'+n]);
+        mph.first=timestamp(c.G7,epoch);
+        mph.last=timestamp(c.G8,epoch);
+        mph.change=str(c['AH'+n]);
         if(second&&str(c['AH'+n]).toUpperCase()==='TROCA'){
           mph.second=second;
           mph.share=c['AH'+(159+n)];
@@ -232,6 +236,29 @@
     const reference=timestamp(c.C14,epoch)??timestamp(c.C13,epoch);
     const berth=str(c.C8).replace(/^(?:JBS\s*)?0*([1-4])$/i,'0$1');
     const ship={name:str(c.C4),berth,side:str(c.C9),loa:str(c.C10).replace('.',',')};
+    const predicted={};
+    for(const [code,address] of Object.entries({LOAD:'F5',DISCH:'F4',HCM:'F6'})){
+      const value=c[address];
+      if(Number.isSafeInteger(value)&&value>=0)predicted[code]=value;
+    }
+    if(Object.keys(predicted).length)ship.predicted=predicted;
+    // Report cached results separately from the live checks on selected rows.
+    const verification=[];
+    if(sheets.has('VERIFICAÇÃO')){
+      const {result:v,errors}=await load('VERIFICAÇÃO');
+      for(const n of [8,9,10,11,12,13,14,17,18,19,23,25,27,29,31,33,35,37,39,41]){
+        const hourly=n>=23,key=(hourly?'J':'C')+n;
+        const title=str(v['B'+n]),state=str(v['C'+n]);
+        if(!title)continue;
+        if(errors.has(key)||v[key]==null){
+          verification.push({title,detail:'Resultado indisponível. Recalcule e salve no Excel.',count:0});
+          continue;
+        }
+        const count=hourly?Number(v[key]):1;
+        if(hourly?!(count>0):!/[✖⚠]/u.test(state))continue;
+        verification.push({title,detail:str(v[hourly?'C'+(n+1):'D'+n]),count,error:state.includes('✖')});
+      }
+    }
     const groups=[],warnings=[];
     for(const [idx,name] of ['1ST','2ND','3RD','4TH','5TH','6TH'].entries()){
       if(!sheets.has(name+'GANG'))continue;
@@ -241,7 +268,7 @@
       if(group.rows.length)groups.push(group);
     }
     if(!groups.length)fail('Nenhum lançamento encontrado. Escolha a planilha preenchida e salva pela equipe.'+(warnings.length?' Confira as fórmulas no Excel.':''));
-    return {ship,groups,warnings};
+    return {ship,groups,warnings,verification};
   }
   async function planning(files){
     const units=new Map(),visits=new Set();

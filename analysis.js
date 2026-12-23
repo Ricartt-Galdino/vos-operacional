@@ -114,10 +114,11 @@
         return {line,code:m?.[1].trim().toUpperCase(),body:m?.[2].trim()||''};
       });
       const moves=(row.values.LOAD||0)+(row.values.DISCH||0);
-      const record={...r,key,time,text,total,row,extra,data,lines,moves,equipment:row.equipment,owner:owner.name,
+      const mph=preview?.get(key)?.basis?.mph??window.gangHours?.adjust(key)??excel.mphData?.(key)??{};
+      const record={...r,key,time,text,total,row,extra,data,lines,moves,mph,equipment:row.equipment,owner:owner.name,
         current:time>=start,work:options.windows?.[shiftKey(r)]?.[r.gang],places:new Set(extra.bays||[]),routes:[],boxes:[]};
       record.n4=events[key]||[];
-      const fingerprint=[key,text,row.values,row.minutes,row.invalid,row.manual,row.automatic,row.equipment,extra,record.work];
+      const fingerprint=[key,text,row.values,row.minutes,row.invalid,row.manual,row.automatic,row.equipment,extra,record.work,mph];
       if(record.n4.length)fingerprint.push(record.n4);
       record.fingerprint=signature(fingerprint);
       rows.push(record);
@@ -164,9 +165,14 @@
           problem('quantity',field+' com '+(values[field]||0)+' na linha do Excel e '+(automatic[field]||0)+' nas frases reconhecidas.',code,field);
       }
       if(row.equipmentMismatch)warn('saved','O cálculo salvo usa '+row.savedEquipment+' e a hora indica '+equipment+'.','','equipment');
-      if(!equipment&&(moves||total.moves||total.opened||total.closed||total.gbm||total.codes.CBR||total.codes.HLT))
-        warn('equipment','Movimentação ou quebra sem equipamento informado.','','equipment');
-      if(row.totalMinutes>60)warn('sum','Tempos somam '+row.totalMinutes+' min. Confira se houve sobreposição.');
+      const outside=r.mph.outside||0;
+      const quantity=moves+(r.mph.load2||0)+(r.mph.disch2||0)+(values.HCM||0)+(values.HLL||0)+(values.GBM||0);
+      if(!equipment&&(quantity||row.totalMinutes||total.moves||total.opened||total.closed||total.gbm||total.codes.CBR||total.codes.HLT))
+        problem('equipment','Movimento ou paralisação sem guindaste. Selecione o CRANE.','','equipment');
+      if(row.totalMinutes+outside>60)
+        problem('sum',row.totalMinutes+' min de paralisações'+(outside?' + '+outside+' min fora da operação':'')+' ultrapassam 60 min. Confira os tempos e o ajuste da hora.');
+      if(r.data&&equipment&&!quantity&&!row.totalMinutes&&!row.missingTimes.length&&!row.invalid.length)
+        warn('idle-crane',equipment+' sem movimentos nem tempo de paralisação. Confira o lançamento.');
       if(moves&&Object.values(minutes).some(n=>n>=60))warn('stopped',moves+' movimentos com uma parada de pelo menos 60 min.');
       if(r.data&&r.time>now)warn('future','Há lançamentos em um horário futuro de Brasília.');
       if(r.work&&r.data&&(r.hour<r.work.start||r.hour>r.work.end))warn('outside','Registro fora do período informado para o terno.');
@@ -384,18 +390,31 @@
       }
     }
     for(const [eq,pos] of positions)overview.places[eq]=pos;
+    const hasContainers=r=>r.moves>0||r.mph.load2>0||r.mph.disch2>0;
+    for(const [,rows] of groupBy(activeRecords,r=>r.gang)){
+      const first=rows.find(hasContainers);
+      if(!first)continue;
+      for(const r of rows){
+        if(r===first)break;
+        if((r.equipment||r.row.totalMinutes)&&!r.row.minutes.HSC)
+          flag(r,'warn','before-first','Registro anterior ao primeiro contêiner ('+dateLabel(first.time)+' · '+label(first.time)+'). Confira o FIRST CNTR no Excel e mantenha o horário real da atividade.','','',[first]);
+      }
+    }
     overview.lastKnown=lastKnown;
     for(const [,rows] of groupBy(records,r=>shiftKey(r)+'/'+r.gang)){
       const filled=rows.filter(r=>r.data);
       if(!filled.length&&!rows[0].work)continue;
       const first=filled[0],last=filled.at(-1);
-      const service=filled.filter(r=>r.total.codes.HSC);
-      const start=rows[0].work?.start??first?.hour;
-      if(options.requireHsc&&!service.length&&rows.find(r=>r.hour===start)?.time<=now)
-        flag(rows.find(r=>r.hour===start),'warn','missing-hsc','Sem passagem de serviço no início do trabalho.','HSC','',rows);
+      const service=filled.filter(r=>r.total.codes.HSC||r.row.minutes.HSC>0);
+      const firstMove=filled.find(hasContainers);
+      if(options.requireHsc&&!service.length&&firstMove&&firstMove.time<=now)
+        flag(firstMove,'warn','missing-hsc','Sem passagem de serviço na primeira hora com carga ou descarga.','HSC','',rows);
       for(const r of service){
         if(r!==service[0]||r.total.codes.HSC>1)flag(r,'warn','repeat-hsc','Mais de uma passagem de serviço na escala.','HSC','',service);
-        else if(r.hour>start)flag(r,'warn','late-hsc','Passagem de serviço após o primeiro horário de trabalho.','HSC','',rows);
+        if(firstMove&&r!==firstMove)
+          flag(r,'error','hsc-position','O Excel espera HSC em '+label(firstMove.time)+', primeira hora com carga ou descarga do período. Confira a passagem de serviço.','HSC','HSC',[firstMove]);
+        else if(!firstMove&&(final||rows.at(-1).time<now))
+          flag(r,'warn','hsc-no-move','HSC em período sem carga ou descarga registrada. Confira os movimentos.','HSC','HSC',rows);
       }
       for(const r of rows){
         if(!r.data&&r.time<now){

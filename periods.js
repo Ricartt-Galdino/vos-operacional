@@ -45,7 +45,7 @@
       if(gang!==ctx.gang){
         const text=texts[k]||'',base={id,gang,equipment:ship?.equipment?.[gang-1]||''};
         const row=E.snapshot(base,k,text,R.summarizeOccurrences(text),true);
-        if(row.hasData)others.push({row,adjust:E.mphData(k)||{}});
+        if(row.hasData)others.push({row,key:k,date,shift,gang});
         continue;
       }
       const t=stamp({date,shift});
@@ -76,12 +76,14 @@
       schedule.querySelector('.sheet-live').before(top);
       const strip=el('div','','period-strip');
       schedule.after(strip);strip.append(list,window.vosMph.panel);
+      strip.after(window.gangHours.bar);
     }
     const key=storage+JSON.stringify([ctx.id,ctx.gang]),now=stamp(window.getVosSchedule());
     const history=previous(ctx,now,key);
     const items=new Map(history.items);items.set(now,sum(states));
     const times=[...items.keys()].sort((a,b)=>a-b);
-    window.vosMph.render(ctx,times,items,now,history.others);
+    window.gangHours.render(ctx);
+    window.vosMph.render(ctx,times,items,now,history.others.map(p=>({...p,adjust:window.gangHours.adjust(p.key)})));
     const sig=JSON.stringify([key,now,times.map(t=>{
       const {load,disch,delay,hours}=items.get(t);
       return [t,load,disch,delay,hours];

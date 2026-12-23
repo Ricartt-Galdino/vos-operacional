@@ -3,10 +3,24 @@
   const {el,btn,period}=window.vosAssistant,E=window.vosExcel,A=window.vosAnalysis;
   const fmt=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
   const discount=['HLT','SFT','WTH','JDL'];
+  // PRODUCTION CALCULATOR rows 18–27. The deductions above are already
+  // removed from gross minutes and must never explain the deficit again.
+  const nd=['HCT','CMO','HSC','CBR','WCH','WCY','WCB','UNS','WR','OTH'];
+  const rate=eq=>/^STS0[12]$/.test(eq)?30:/^MHC0[356]$/.test(eq)?15:null;
+  function justification({moves,minutes,target,stops}){
+    if(!(minutes>0&&target>0))return null;
+    const stopped=nd.reduce((s,k)=>s+(stops[k]||0),0);
+    const deficit=Math.max(0,target*minutes/60-moves);
+    const explained=target*stopped/60;
+    const coverage=deficit>1e-9?Math.min(1,explained/deficit):null;
+    const state=coverage===null?'met':coverage>=1-1e-9?'full':coverage>=.5-1e-9?'partial':'low';
+    const label={met:'Meta atingida',full:'Justificada',partial:'Parcial',low:'Não justificada'}[state];
+    return {deficit,explained,coverage,state,label,stopped,net:minutes>stopped?60*moves/(minutes-stopped):null};
+  }
   // GANG: I178 / (K178 * 24). K178 comes from BB19, not BA19.
   function calculate(row,adjust={}){
     const {values:v,minutes:m,equipment:eq}=row;
-    const target=/^STS0[12]$/.test(eq)?30:/^MHC0[356]$/.test(eq)?15:null;
+    const target=rate(eq);
     const {outside=0,load2=0,disch2=0,error}=adjust;
     const moves=(v.LOAD||0)+(v.DISCH||0)+(v.GBM||0)+(v.HLL||0)+1.5*(v.HCM||0)+load2+disch2;
     const minutes=60-outside-discount.reduce((sum,k)=>sum+(m[k]||0),0);
@@ -19,7 +33,8 @@
   const chart=el('div','','mph-chart'),adjust=btn('Ajustar hora',edit);
   const legend=el('span','','mph-goal');
   const gap=el('span','','mph-gap'),goals=btn('Metas do navio',showGoals);
-  head.append(el('b','MPH por hora'),status,gap,legend,adjust,goals);
+  const note=el('span','','mph-state');
+  head.append(el('b','MPH por hora'),status,gap,legend,note,adjust,goals);
   panel.append(head,chart);
   const dialog=el('dialog','','mph-dialog'),form=el('form');
   dialog.append(form);document.body.append(dialog);
@@ -34,27 +49,111 @@
   // PRODUCTION CALCULATOR C29/D29: sum AJ + AI and AL + AK by crane family.
   // The hourly GBM and HLL credits do not enter GROSS.
   function gross(entries){
-    const sums={STS:{target:30,moves:0,minutes:0},MHC:{target:15,moves:0,minutes:0},skipped:0};
-    for(const {row,adjust} of entries){
+    const cranes=new Map(),periods=new Map();
+    const volume={LOAD:0,DISCH:0,HCM:0};
+    const sums={STS:{target:30,moves:0,minutes:0},MHC:{target:15,moves:0,minutes:0},skipped:0,cranes,periods,volume};
+    function add(map,key,moves,minutes,target,stops){
+      if(!map.has(key))map.set(key,{moves:0,minutes:0,expected:0,stops:{}});
+      const item=map.get(key);
+      item.moves+=moves;item.minutes+=minutes;item.expected+=target*minutes/60;
+      item.target=item.minutes?item.expected*60/item.minutes:target;
+      if(stops)for(const k of nd)item.stops[k]=(item.stops[k]||0)+(stops[k]||0);
+    }
+    for(const {row,adjust,date,shift,gang} of entries){
       const first=sums[row.equipment?.slice(0,3)],second=sums[adjust.second?.slice(0,3)];
       const share=adjust.second?adjust.share:1;
       const {minutes}=calculate(row,adjust);
       const v=row.values,other=(adjust.load2||0)+(adjust.disch2||0);
-      if(!first||minutes<0||!Number.isFinite(share)||share<0||share>1||(adjust.second&&!second)||
-        row.invalid?.some(k=>[...discount,'LOAD','DISCH','HCM'].includes(k))){
+      volume.LOAD+=(v.LOAD||0)+(adjust.load2||0);
+      volume.DISCH+=(v.DISCH||0)+(adjust.disch2||0);
+      volume.HCM+=v.HCM||0;
+      if(!rate(row.equipment)||minutes<0||!Number.isFinite(share)||share<0||share>1||(adjust.second&&!rate(adjust.second))||
+        row.invalid?.some(k=>[...discount,...nd,'LOAD','DISCH','HCM'].includes(k))){
         sums.skipped++;continue;
       }
-      first.moves+=(v.LOAD||0)+(v.DISCH||0)+1.5*(v.HCM||0)+(second?0:other);
+      const primary=(v.LOAD||0)+(v.DISCH||0)+1.5*(v.HCM||0)+(second?0:other);
+      const key=JSON.stringify([date,shift,gang]);
+      // Excel assigns all ND minutes to H, while splitting hours and moves
+      // across both machines. The period uses a time-weighted target.
+      add(cranes,row.equipment,primary,minutes*share,first.target,row.minutes);
+      add(periods,key,primary,minutes*share,first.target,row.minutes);
+      first.moves+=primary;
       first.minutes+=minutes*share;
-      if(second){second.moves+=other;second.minutes+=minutes*(1-share);}
+      if(second){
+        add(cranes,adjust.second,other,minutes*(1-share),second.target);
+        add(periods,key,other,minutes*(1-share),second.target);
+        second.moves+=other;second.minutes+=minutes*(1-share);
+      }
     }
     return sums;
   }
+  function verdict(j){
+    if(j.coverage===null)return j.label;
+    const pct=Math.round(j.coverage*100);
+    const shown=j.state==='partial'&&pct===100?'<100':j.state==='low'&&pct===50?'<50':pct;
+    return j.label+' · '+shown+'%';
+  }
+  function explainRow(title,p){
+    const j=justification(p),box=el('details','','mph-explanation'),line=el('summary');
+    line.append(el('strong',title));
+    if(!j){line.append(el('small','Sem tempo útil'));box.append(line);return box;}
+    line.append(el('span',fmt.format(p.moves*60/p.minutes)+' / '+fmt.format(p.target)+' MPH'),
+      el('b',verdict(j),'mph-state '+j.state));
+    const causes=nd.filter(k=>p.stops[k]>0).sort((a,b)=>p.stops[b]-p.stops[a]);
+    box.append(line,el('p',j.stopped+' min de paradas não dedutíveis · MPH líquido '+(j.net==null?'—':fmt.format(j.net))));
+    if(j.deficit>1e-9)box.append(el('p','Déficit de '+fmt.format(j.deficit)+' mov. · Paradas explicam '+fmt.format(Math.min(j.deficit,j.explained))+' mov. · Sem explicação '+fmt.format(Math.max(0,j.deficit-j.explained))+' mov.'));
+    if(causes.length)box.append(el('small',causes.map(k=>k+' · '+E.descriptions[k]+' ('+p.stops[k]+' min)').join('  /  ')));
+    return box;
+  }
   function showGoals(){
-    const title=el('h3','Metas · '+window.vosAssistant.ship().name);
+    const ship=window.vosAssistant.ship();
+    const title=el('h3','Metas · '+ship.name);
     title.id='mph-title';dialog.setAttribute('aria-labelledby',title.id);
     form.replaceChildren(title,el('p','Todos os ternos e períodos registrados. O GROSS considera carga, descarga e 1,5 por tampa. GBM e HLL só entram no MPH por hora.'));
     if(totals.skipped)form.append(el('strong','Parcial · '+totals.skipped+' hora(s) sem equipamento ou com dados inválidos.'));
+    if(ship.predicted){
+      const section=el('section','','mph-volume'),expected={...ship.predicted},done={...totals.volume};
+      section.append(el('b','Registrado no site / previsto no Excel'));
+      if(Number.isSafeInteger(expected.LOAD)&&Number.isSafeInteger(expected.DISCH)){
+        expected.total=expected.LOAD+expected.DISCH;
+        done.total=done.LOAD+done.DISCH;
+      }
+      for(const [key,label] of Object.entries({total:'Contêineres',LOAD:'Carga',DISCH:'Descarga',HCM:'Tampas (mov.)'})){
+        if(!Number.isSafeInteger(expected[key]))continue;
+        const delta=done[key]-expected[key],line=el('div');
+        line.append(el('span',label),el('b',done[key]+' / '+expected[key]),
+          el('span',delta>0?'Excede em '+delta:delta<0?'Restam '+(-delta):'Confere','mph-state '+(delta>0?'low':delta<0?'full':'met')));
+        section.append(line);
+      }
+      form.append(section);
+    }
+    if(!current.reason&&remaining(current)){
+      const hour=el('section','','mph-analysis');
+      const detail=explainRow('Hora '+A.label(current.time),{...current,stops:current.row.minutes});
+      detail.open=true;
+      hour.append(detail,el('small','Estimativa para a hora, incluindo GBM e HLL. O Excel classifica a produção por guindaste e por período.'));
+      const {missingTimes,missingPhrases}=current.row;
+      if(missingTimes.length)hour.append(el('small','Falta tempo · '+missingTimes.join(', ')));
+      if(missingPhrases.length)hour.append(el('small','Falta descrição · '+missingPhrases.join(', ')));
+      form.append(hour);
+    }
+    if(totals.cranes.size){
+      const analysis=el('section','','mph-analysis');
+      analysis.append(el('b','Paralisações por guindaste'));
+      for(const eq of [...totals.cranes.keys()].sort())analysis.append(explainRow(eq,totals.cranes.get(eq)));
+      const shifts=el('details','','mph-shifts');
+      shifts.append(el('summary','Conferir por período e terno'));
+      for(const [k,p] of [...totals.periods].sort(([a],[b])=>{
+        const [d,s,g]=JSON.parse(a),[e,t,h]=JSON.parse(b);
+        return d.localeCompare(e)||s-t||g-h;
+      })){
+        const [date,shift,gang]=JSON.parse(k);
+        const pad=h=>String(h%24).padStart(2,'0');
+        shifts.append(explainRow(date.slice(5).split('-').reverse().join('/')+' · '+pad(shift)+'–'+pad(shift+6)+' · '+gang+'º terno',p));
+      }
+      analysis.append(shifts,el('small','A porcentagem mostra quanto do déficit as paradas explicam. A partir de 50% a justificativa é parcial. Com 100%, é completa. HLT, SFT, WTH e JDL já reduzem o tempo bruto.'));
+      form.append(analysis);
+    }
     for(const family of ['STS','MHC']){
       const p=totals[family],box=el('section','','mph-family');
       box.append(el('strong','GROSS '+family+' · Meta '+p.target+' MPH'));
@@ -126,7 +225,7 @@
     form.oninput=preview;preview();
     form.onsubmit=e=>{
       e.preventDefault();
-      if(!E.saveMph(p.key,{...p.adjust,...data(),error:false})){info.textContent='Não foi possível salvar. Confira a hora selecionada.';return;}
+      if(!E.saveMph(p.key,{...p.adjust,...data(),manualTime:true,error:false})){info.textContent='Não foi possível salvar. Confira a hora selecionada.';return;}
       dialog.close();
     };
     dialog.showModal();
@@ -137,13 +236,13 @@
       const time=t+i*3600000;
       if(time!==selected&&!row.hasData)return;
       const slot=period(ctx.id,ctx.gang,time),key=A.keyOf(slot);
-      const options=E.mphData(key)||{};
+      const options=window.gangHours.adjust(key);
       const p={...slot,key,row,adjust:options,...calculate(row,options)};
       if(time===selected)current=p;
       if(row.hasData)points.push(p);
     });
     totals=gross([...others,...points]);
-    const sig=JSON.stringify([current.key,current.target,points.map(p=>[p.time,p.row.equipment,p.moves,p.minutes,p.reason])]);
+    const sig=JSON.stringify([current.key,current.target,points.map(p=>[p.time,p.row.equipment,p.moves,p.minutes,p.reason,p.row.minutes])]);
     if(signature===sig)return;
     signature=sig;
     status.textContent=A.label(selected)+' · '+(current.reason||fmt.format(current.value)+' MPH · '+current.minutes+' min');
@@ -153,6 +252,13 @@
     gap.classList.toggle('reached',!remaining(current));
     gap.title='Para a hora selecionada, mantendo o tempo registrado.';
     legend.textContent=current.target?'Meta '+current.target:'Sem meta';
+    const j=!current.reason&&justification({...current,stops:current.row.minutes});
+    note.hidden=!j||j.state==='met';
+    if(!note.hidden){
+      note.className='mph-state '+j.state;
+      note.textContent=verdict(j)+' · '+j.stopped+' min';
+      note.title='Estimativa nesta hora · '+j.stopped+' min de paradas não dedutíveis. Veja a análise por guindaste em Metas do navio.';
+    }else note.className='mph-state';
     adjust.disabled=!current.row.hasData;
     chart.replaceChildren();
     if(!points.length){
@@ -191,5 +297,5 @@
     const active=chart.querySelector('[aria-current]');
     chart.scrollLeft=active?active.offsetLeft-(chart.clientWidth-active.offsetWidth)/2:chart.scrollWidth;
   }
-  window.vosMph={render,calculate,panel,gross,remaining};
+  window.vosMph={render,calculate,panel,gross,remaining,justification};
 })();
