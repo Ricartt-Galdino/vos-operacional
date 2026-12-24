@@ -180,15 +180,35 @@
         put(g,'D19',label(shift),true);
       }
       if(!enabled.length)continue;
-      const saved=window.gangHours.read(group[0]);
+      const excelTime=key=>group.find(r=>Number.isFinite(r.mph[key]))?.mph[key];
+      const chosen=window.gangHours.times(group[0],{first:excelTime('first'),last:excelTime('last')});
       for(const [key,ref] of [['first','G7'],['last','G8']]){
-        const t=Object.hasOwn(saved,key)?saved[key]:group.find(r=>Number.isFinite(r.mph[key]))?.mph[key];
+        const t=chosen[key];
         if(Number.isFinite(t)&&t>=start&&t<=start+96*hour)
           put(g,ref,(t-epoch)/day,false,A.dateLabel(t)+' '+new Date(t).toISOString().slice(11,16));
         else if(Number.isFinite(t))notes.add(g.name+' · '+ref+' fora do período. Confira FIRST e LAST CNTR.');
       }
     }
     return {changes,notes:[...notes],preserved,log,settings,hours};
+  }
+  // Same addresses, types, REQUESTED and date mapping as the one-off export.
+  // A blank destination produces the site's desired values, before merging.
+  function projection(ship,date,shift,epoch){
+    const sheet=name=>({name,values:{},cells:{has:()=>true},occupied:new Set(),formula:new Set(),busy:new Set()});
+    const rows=records(ship),book={main:sheet('OPERATIONAL BREAKDOWN'),gangs:names.map(sheet),epoch};
+    const result=plan(book,ship,rows,date,shift,true);
+    const values={};
+    for(const [tab,writes] of result.changes)for(const [ref,value] of writes)values[tab.name+'!'+ref]=value;
+    const paused=new Set();
+    const start=A.stamp({date,shift});
+    for(let i=0;i<5;i++)for(const t of window.vosStatement.slots(ship,i+1)){
+      const r=window.vosAssistant.period(ship.id,i+1,t),block=(t-start)/(6*hour);
+      if(!Number.isInteger(block)||block<0||block>=16||window.vosStatement.requested(r,false,ship))continue;
+      const prefix=names[i]+'!';
+      values[prefix+'G'+firstLine(block)]='NOT REQUESTED';
+      paused.add(prefix+block);
+    }
+    return {rows,values,paused,notes:result.notes};
   }
   function patch(sheet,writes){
     const pending=new Map(writes);
@@ -198,6 +218,7 @@
       const value=pending.get(ref);
       pending.delete(ref);
       const open='<c '+attrs.replace(/\s+t="[^"]*"/,'');
+      if(value===null)return open+'/>';
       if(typeof value==='number')return open+'><v>'+value+'</v></c>';
       const safe=value.replace(/_x[0-9a-f]{4}_/gi,s=>'_x005F_'+s.slice(1)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       return open+' t="inlineStr"><is><t xml:space="preserve">'+safe+'</t></is></c>';
@@ -221,14 +242,41 @@
   const activate=el('label');activate.append(enable,' Preparar períodos vazios (escala inicial e REQUESTED)');
   options.append(field('Data do 1º período no Excel',date),field('Escala do 1º período',shift),activate);
   const download=btn('Baixar cópia preenchida',save);
-  const close=()=>dialog.close(),heading=el('div','','vx-heading'),title=el('h2','Preencher Excel'),exit=btn('×',close,'vx-close');
+  const close=()=>dialog.close(),heading=el('div','','vx-heading'),title=el('h2','Gerar VOS'),exit=btn('×',close,'vx-close');
   title.id='vx-title';dialog.setAttribute('aria-labelledby',title.id);
   exit.title='Fechar (Esc)';exit.setAttribute('aria-label','Fechar');
   heading.append(title,exit);
   controls.append(btn('Voltar ao VOS',close),download);
   dialog.append(heading,el('p','Escolha a base ou um VOS em andamento. O arquivo fica neste navegador. Só os campos vazios recebem dados.'),field('Navio',shipSelect),field('Planilha VOS (.xlsm)',picker),options,status,preview,controls);
   const audit=el('details','','deck-precheck');
+  // Caminho principal: a planilha guardada do navio. A cópia avulsa (escolher um
+  // .xlsm só para esta exportação) fica recolhida.
+  const linked=el('div','','vx-linked'),loose=el('details','','vx-loose');
+  const openShip=fn=>{const vessel=ship();if(!vessel)return;close();window.resumeVosShip(vessel);fn(vessel.id);};
+  loose.append(el('summary','Preencher outra planilha (cópia avulsa)'));
+  shipSelect.parentElement.after(linked);
   picker.parentElement.before(audit);
+  audit.after(loose);loose.append(picker.parentElement,options,status,preview);
+  dialog.querySelector(':scope > p').textContent='Revise as pendências e grave na planilha VOS do navio.';
+  let linkToken=0;
+  async function showLink(){
+    const s=ship(),token=++linkToken;
+    linked.replaceChildren();linked.hidden=!s;if(!s)return;
+    const info=window.indexedDB&&window.vosLink?.describe?await window.vosLink.describe(s.id).catch(()=>null):null;
+    if(token!==linkToken||!dialog.isConnected)return;
+    const text=el('div');
+    if(info){
+      text.append(el('strong',info.name),el('small',info.status));
+      linked.append(text,btn(info.direct?'Salvar no Excel':'Baixar planilha atualizada',()=>openShip(id=>window.vosLink.save(id)),'vx-primary'),
+        btn('Trocar planilha',()=>openShip(id=>window.vosLink.manage(id))));
+      loose.open=false;
+    }else{
+      text.append(el('strong','Nenhuma planilha guardada para este navio'),el('small','Escolha a base vazia ou o VOS em andamento uma vez. Depois é só salvar.'));
+      linked.append(text,btn('Escolher planilha do navio',()=>openShip(id=>window.vosLink.manage(id)),'vx-primary'));
+    }
+    download.hidden=!loose.open;
+  }
+  loose.addEventListener('toggle',()=>{download.hidden=!loose.open;});
   function precheck(origin){
     const s=ship();audit.hidden=!s;
     if(!s)return;
@@ -305,7 +353,7 @@
       book=next;update(true);
     }catch(e){if(token===version)status.textContent=e.message;}
   };
-  shipSelect.onchange=()=>{if(book)version++;precheck();update(true);};
+  shipSelect.onchange=()=>{if(book)version++;precheck();showLink();update(true);};
   for(const control of [date,shift,enable])control.onchange=()=>{version++;update();};
   document.getElementById('nav-export').onclick=()=>{
     clear();picker.value='';options.hidden=true;shipSelect.replaceChildren();
@@ -313,9 +361,9 @@
     const id=window.getGangPhraseContext()?.id;
     if(id&&A.fleet().some(s=>s.id===id))shipSelect.value=id;
     if(!ship())status.textContent='Cadastre um navio e preencha seus horários primeiro.';
-    precheck();audit.open=!!audit.querySelector('.deck-issue:not(.deck-vessel)');
+    precheck();showLink();loose.open=false;download.hidden=true;audit.open=!!audit.querySelector('.deck-issue:not(.deck-vessel)');
     dialog.showModal();dialog.scrollTop=0;
   };
   dialog.onclose=()=>{version++;book=prepared=null;picker.value='';};
-  window.vosExport={inspect,plan,build,records};
+  window.vosExport={inspect,plan,build,records,projection};
 })();

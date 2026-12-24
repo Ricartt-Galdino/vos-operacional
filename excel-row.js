@@ -364,12 +364,28 @@
     },2200);
   }
   function units(text,total){
-    const heavy=[...text.matchAll(/^\s*HLT:\s*(?:Descarga excesso de|Carregamento de)\s+(\d+)/gim)].reduce((sum,m)=>sum+Number(m[1]),0);
+    text=window.vosRecords.separateOccurrences(text);
+    const canon=window.vosRecords.canonicalLine||(line=>line);
+    const heavy=text.split('\n').map(canon).reduce((sum,line)=>{
+      const m=/^\s*HLT\s*:\s*(?:descarga|desembarque|carregamento|embarque)\s+(?:(?:de|do|da)\s+)?(?:excesso\s+(?:de\s+)?)?(\d+)?/i.exec(line);
+      if(!m)return sum;return sum+(m[1]?Number(m[1]):/\bd[oa]\s+excesso\b/i.test(line)?1:0);
+    },0);
     return {...total.codes,GBM:total.gbm,HCM:total.opened+total.closed,HLL:heavy,
       HCT:total.opened+total.closed,CMO:total.moves,casaria:total.casaria,WCH:total.removed,HLT:heavy};
   }
   function importStart(text,total,values){
-    return {units:units(text,total),values:{...values}};
+    return {units:units(text,total),values:{...values},text};
+  }
+  // Unidades já cobertas pela linha importada. Recalcula pelo texto da importação
+  // (quando guardado), para que uma melhora na leitura das frases não seja cobrada
+  // como movimento novo, e nunca fica abaixo da quantidade do próprio Excel.
+  function startUnits(start){
+    const R=window.vosRecords;
+    const base=typeof start.text==='string'&&R?.summarizeOccurrences?units(start.text,R.summarizeOccurrences(start.text)):start.units||{};
+    const result={...base},count=field=>Number(start.values?.[field])||0;
+    for(const [field,source] of [['HCM','HCM'],['HCT','HCM'],['HLL','HLL'],['HLT','HLL'],['GBM','GBM']])
+      result[field]=Math.max(result[field]||0,count(source));
+    return result;
   }
   function isSource(key,field){
     const start=bases[key]?.importStart;
@@ -381,9 +397,9 @@
     const usedRates=saved.rates,usedContext={...context,equipment:saved.equipment};
     const current=units(text,total);
     const values={GBM:current.GBM,HCM:current.HCM,HLL:current.HLL};
-    const initial=saved.importStart?.units;
+    const initial=saved.importStart&&startUnits(saved.importStart);
     // Never reprice the original spreadsheet. Price only the additional units.
-    const added=field=>Math.max(0,(current[field]||0)-(initial?.[field]||0));
+    const added=field=>Math.max(0,(current[field]||0)-(initial?.[field]||0)-(saved.described?.[field]||0));
     const continued={};
     if(initial)for(const field of ['GBM','HCM','HLL']){
       if(isSource(key,field)&&added(field))continued[field]=Number(saved.importStart.values[field])+added(field);
@@ -448,7 +464,7 @@
     if(equipmentMismatch)issues.push('Equipamento alterado: confira o cálculo salvo');
     if(total.unknown)issues.push('Quantidade não reconhecida em HCT ou WCH');
     const state=!hasData?'empty':issues.length?'review':!Object.keys(values).length&&!Object.keys(minutes).length?'draft':'ready';
-    const details=inspect?{automatic,manual:{...overrides[key]},savedEquipment:bases[key]?.equipment}:null;
+    const details=inspect?{automatic,manual:{...overrides[key]},savedEquipment:bases[key]?.equipment,fromExcel:preview?Object.keys(preview.values||{}):[...counts,...timeFields].filter(field=>isSource(key,field))}:null;
     return {values,minutes,missingPhrases,missingTimes,invalid,divergences,totalMinutes,equipmentMismatch,equipment,hasData,issues,state,...details};
   }
   function render(context,key,hour,text,total,section){
@@ -523,6 +539,38 @@
   }
   window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
   window.vosExcel.importStart=importStart;
+  // A description added in review can refer to moves already in the workbook.
+  // Keep the imported baseline intact. Only subsequent new moves add to it.
+  window.vosExcel.describeImport=(key,code,text,total)=>{
+    const base=bases[key];
+    if(!base?.importStart||currentKey!==key)return;
+    const previous=base.described,described={...previous};
+    const after=units(text,total),before=units(activeText,activeTotal);
+    const count=({HCT:'HCM',HLT:'HLL',GBM:'GBM'})[code];
+    for(const field of new Set([code,count])){
+      if(!field||!isSource(key,field))continue;
+      const amount=field===count?Number(overrides[key][field]):timeMinutes(overrides[key][field]);
+      const delta=(after[field]||0)-(before[field]||0);
+      if(!(amount>0&&delta>0))continue;
+      const covered=(startUnits(base.importStart)[field]||0)+(previous?.[field]||0);
+      const extra=Math.max(0,after[field]-Math.max(covered,before[field]||0));
+      if(extra)described[field]=(previous?.[field]||0)+extra;
+    }
+    if(code==='CMO'&&described.CMO>0)described.casaria=Math.max(0,total.casaria-(startUnits(base.importStart).casaria||0));
+    if(!Object.keys(described).length||same(previous,described))return;
+    base.described=described;
+    if(!persist(basisKey,bases)){
+      accept(basisKey,read(basisKey));
+      throw Error('Não foi possível vincular a frase ao lançamento. Confira os dados e tente novamente.');
+    }
+    return {key,previous,described};
+  };
+  window.vosExcel.undoDescription=({key,previous,described})=>{
+    const base=bases[key];
+    if(!base||!same(base.described,described))return;
+    if(previous)base.described=previous;else delete base.described;
+    if(!persist(basisKey,bases))accept(basisKey,read(basisKey));
+  };
   window.vosExcel.restoreCell=restoreCell;
   window.vosExcel.configuredRates=()=>({...rates});
   window.vosExcel.previewOperations=(context,key,text,total)=>{

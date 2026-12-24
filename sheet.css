@@ -2,7 +2,6 @@
 .af-picker{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
 #automatic-view .af-picker button[aria-pressed=true]{background:var(--vos);color:white;border-color:var(--vos)}
 #automatic-view .af-cranes{grid-template-columns:minmax(0,630px)}
-.sheet-live{margin-left:auto;font-size:12px;color:#465875;font-variant-numeric:tabular-nums}
 .vos-sheet #phrase-hours button[aria-current=time]{box-shadow:inset 4px 0 #e99d11;background:#fff3d1;color:#684300}
 .vos-sheet #phrase-hours button[aria-current=time][aria-pressed=true]{box-shadow:inset 0 -4px #ffc44a}
 .n4-guide{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;font-size:12px;color:#405775;margin:6px 0}
@@ -248,10 +247,10 @@ body[data-view=phrases] #global-context-controls .global-scale{display:none}
 .pa-context .other-hatches{font-size:12px;color:#305375}
 .pa-context .other-hatches summary{cursor:pointer;padding:6px 0}
 .pa-context .other-hatches button{margin:2px}
-.phrase-panel .phrase-schedule{margin:8px 0;gap:7px 10px}
+.phrase-panel .phrase-schedule{margin:0;gap:7px 10px}
+.phrase-panel .phrase-schedule:not(:has(#av-back:not([hidden]))){display:none}
 .phrase-panel .period-tools{padding:0;border:0;gap:0}
-.phrase-panel .period-tools button,.phrase-panel #open-summary,.phrase-schedule>.av-quiet{font:600 12px "Segoe UI",sans-serif;min-height:31px;padding:5px 10px;border:1px solid #cbd8ea;background:white;color:#334774;border-radius:6px;cursor:pointer}
-.phrase-panel #open-summary{background:#f1f4fe;color:var(--vos);border-color:#b7c1df}
+.phrase-panel .period-tools button,.phrase-schedule>.av-quiet{font:600 12px "Segoe UI",sans-serif;min-height:31px;padding:5px 10px;border:1px solid #cbd8ea;background:white;color:#334774;border-radius:6px;cursor:pointer}
 .phrase-panel .phrase-schedule button:hover{border-color:#7793c1}
 .phrase-panel #terno-selector button{border-radius:5px}
 .phrase-panel .period-line[aria-current] span:last-child{display:none}
@@ -390,9 +389,7 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 }
 .mph-gap{color:#8a4c0c;background:#fff4de;padding:3px 7px;border-radius:5px;font-weight:600}
 .mph-gap.reached{color:#106648;background:#e7f7ee}
-.mph-family{display:grid;gap:6px;border-top:1px solid #dce6ed;padding-top:12px}
-.mph-family .mph-gap{justify-self:start}
-.mph-family label{font-size:13px}
+
 .mph-dialog{max-height:90vh;overflow-y:auto}
 .mph-head{gap:6px 9px}
 .mph-dialog:has(.mph-analysis){width:min(560px,94vw)}
@@ -457,6 +454,23 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 .mph-gauges b{display:block;line-height:24px;margin:-24px auto 4px;font-size:clamp(15px,4vw,20px);font-variant-numeric:tabular-nums}
 .mph-gauges strong{display:block;text-transform:uppercase;font-size:12px;letter-spacing:.05em}
 .mph-dialog .mph-gauges small{font-size:11px}
+.mph-dialog:has(.goal-header){width:min(600px,94vw);padding:20px 24px;color:#18374f;font-variant-numeric:tabular-nums}
+.mph-dialog:has(.goal-header) form{gap:14px;grid-template-columns:minmax(0,1fr)}
+.goal-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.goal-header h3{font-size:18px;overflow-wrap:anywhere;border:0;padding:0}
+.goal-header+.mph-gauges{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.goal-header~.mph-analysis{gap:4px}
+.goal-header~.mph-analysis>small{margin-bottom:5px}
+.goal-header~.mph-analysis .mph-explanation summary{padding:10px 0}
+.goal-more{border-top:1px solid #dae5ed}
+.goal-more>summary{padding:12px 0;color:#295571;font-weight:600;cursor:pointer;font-size:13px}
+.goal-more .mph-volume{margin-top:10px}
+.goal-header~button{background:#1c4967;color:#fff;border:0;font-weight:600}
+@media(max-width:560px){
+  .mph-dialog:has(.goal-header){padding:16px}
+  .goal-header~.mph-analysis .mph-explanation summary{gap:4px}
+  .goal-header~.mph-analysis .mph-state{white-space:normal}
+}
 .vos-sheet .sheet-value.below-target,.vos-sheet input.below-target{color:#c51e29!important;-webkit-text-fill-color:#c51e29}
 
 /* Cabeçalho da grade por hora */
@@ -485,3 +499,19 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 .phrase-panel .vos-sheet .sheet-label.has-entry:not(.needs-time,.needs-phrase) strong{background:#d9f4ea;color:#106149}
 .phrase-panel .vos-sheet .sheet-label.has-entry::after{top:0;right:1px}
 .phrase-panel .vos-sheet .sheet-label span{font:400 clamp(9px,.63vw,11px)/1.15 "Segoe UI",sans-serif;text-wrap:balance;letter-spacing:0;color:#465e73}
+
+/* Cores das siglas no cabeçalho, como na planilha VOS:
+   mesmas cores de texto do cabeçalho do Excel. */
+.vos-sheet .sheet-label:is([data-field="LOAD"],[data-field="DISCH"],[data-field="GBM"],[data-field="HCM"],[data-field="HLL"],[data-field="TOTAL"]) strong{color:#16212c !important}
+.vos-sheet .sheet-label:is([data-field="HCT"],[data-field="CMO"],[data-field="HSC"],[data-field="CBR"],[data-field="WCH"],[data-field="WCY"],[data-field="WCB"],[data-field="UNS"],[data-field="WR"],[data-field="OTH"]) strong{color:#d80f0f !important}
+.vos-sheet .sheet-label:is([data-field="HLT"],[data-field="GUT"],[data-field="SFT"],[data-field="WTH"],[data-field="JDL"]) strong{color:#00964a !important}
+
+/* Gerar VOS: planilha guardada do navio como caminho principal */
+.vx-dialog .vx-linked{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 4px;padding:14px 16px;border:1px solid #cfe0ec;border-radius:10px;background:#f4f9fd}
+.vx-dialog .vx-linked>div{flex:1 1 220px;min-width:0;display:grid;gap:2px}
+.vx-dialog .vx-linked strong{color:#17344e;overflow-wrap:anywhere}
+.vx-dialog .vx-linked small{color:#587086}
+.vx-dialog button.vx-primary{border:0;border-radius:8px;background:#1f5f8b;color:white;font:600 13px/1.3 "Segoe UI",sans-serif;padding:10px 14px;cursor:pointer}
+.vx-dialog button.vx-primary:hover{background:#184f75}
+.vx-dialog .vx-loose{margin-top:12px;border-top:1px solid #e3ebf2;padding-top:10px}
+.vx-dialog .vx-loose>summary{cursor:pointer;color:#2b5f86;font-weight:600;font-size:13px}

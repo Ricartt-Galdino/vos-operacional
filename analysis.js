@@ -94,7 +94,7 @@
     }
     const rows=[];
     for(const [key,r] of entries){
-      const owner=active.get(r.id),time=stamp(r),text=texts[key]||'';
+      const owner=active.get(r.id),time=stamp(r),text=api.separateOccurrences(texts[key]||'');
       // Another vessel can interrupt the crane's position history between shifts.
       if(r.id!==ship.id&&time<start&&!final){
         rows.push({...r,time,data:true,owner:owner.name,equipment:excel.equipmentFor({id:r.id,gang:r.gang,equipment:owner.equipment?.[r.gang-1]||''},key)});
@@ -105,7 +105,8 @@
       const row=excel.snapshot(base,key,text,total,true,preview?.get(key));
       const extra=options.extra?.[key]||{};
       const data=row.hasData||Boolean(extra.bays?.length||extra.intervals?.length);
-      const lines=text.split('\n').filter(line=>line.trim()).map(line=>{
+      const lines=text.split('\n').filter(line=>line.trim()).map(raw=>{
+        const line=api.canonicalLine?api.canonicalLine(raw):raw;
         const m=/^\s*([^:\n]{1,30}?)\s*:\s*(.*)$/.exec(line);
         return {line,code:m?.[1].trim().toUpperCase(),body:m?.[2].trim()||''};
       });
@@ -121,7 +122,7 @@
     }
     return {all:rows.sort((a,b)=>a.time-b.time||a.gang-b.gang),later};
   }
-  function analyze(ship,schedule,final=false,preview,through=Infinity){
+  function compute(ship,schedule,final=false,preview,through=Infinity){
     const options=prefs(ship.id),ships=fleet(),batch=collect(ships,ship,schedule,options,final,preview);
     const operational=bayFor(ship.id),allowed=new Set(options.allowed?.map(operational));
     const all=batch.all.filter(r=>r.time<=through),later=batch.later;
@@ -134,31 +135,38 @@
     const criteria=[options.initial,options.positions,options.historyComplete,options.max,options.allowed,options.requireHsc,options.discount,options.details,options.commonWeather,options.gear];
     if(options.bayGroups?.separate||Object.keys(options.bayGroups?.overrides||{}).length)criteria.push(options.bayGroups);
     const settingsSignature=signature(criteria);
-    function flag(r,level,rule,message,code='',field='',links=[],carry=false){
+    function flag(r,level,rule,message,code='',field='',links=[],carry=false,line=''){
       if(!r||(!final&&!r.current&&!carry))return;
       const refs=[...new Set([r,...links])];
       const id=signature([r.key,rule,code,field,message,signatureOf(refs),settingsSignature]);
       if(seen.has(id))return;
       seen.add(id);
-      issues.push({id,r,level,rule,message,code,field,refs,checked:Boolean(options.checked?.[id])});
+      issues.push({id,r,level,rule,message,code,field,refs,line,checked:Boolean(options.checked?.[id])});
     }
     function inspect(r){
       const {row,total,lines,equipment,moves}=r;
       const {minutes,values,automatic}=row;
-      const problem=(rule,msg,code,field)=>flag(r,'error',rule,msg,code,field);
-      const warn=(rule,msg,code,field)=>flag(r,'warn',rule,msg,code,field);
+      let sourceLine='';
+      const problem=(rule,msg,code,field)=>flag(r,'error',rule,msg,code,field,[],false,sourceLine);
+      const warn=(rule,msg,code,field)=>flag(r,'warn',rule,msg,code,field,[],false,sourceLine);
       const mistakes=new Set();
       if(r.data&&window.vosStatement&&!window.vosStatement.requested(r,true,ship))warn('not-requested','Lançamento em período NOT REQUESTED. Confira o REQ.');
       if(r.data&&equipment&&window.gangHours&&!window.gangHours.driverAt(r))warn('driver','Falta informar o operador (DRIVER).');
       for(const code of row.invalid)problem('invalid',code+' com valor inválido.',code,code);
       for(const code of row.missingTimes)problem('missing-time',code+' sem tempo preenchido.',code,code);
-      for(const code of row.missingPhrases)problem('missing-phrase',code+' com tempo e sem frase.',code,code);
+      // A single missing description may explain both the time and its count.
+      for(const code of row.missingPhrases){
+        const field=({HCT:'HCM',HLT:'HLL'})[code];
+        const quantity=values[field]?field+' '+values[field]+' · ':'';
+        problem('missing-phrase',quantity+code+' '+excel.format(minutes[code])+' sem frase de '+excel.descriptions[code].toLowerCase()+'.',code,code);
+      }
       for(const [code,min] of Object.entries(minutes)){
         if(min>60)problem('duration',code+' tem '+min+' minutos em uma hora.',code,code);
         if(!min&&total.codes[code])warn('zero',code+' com tempo zerado. Confira a duração.',code,code);
-        if(automatic[code]&&excel.format(min)!==automatic[code]&&min&&!r.extra.intervals?.some(i=>i.code===code))warn('manual',code+' ajustado para '+excel.format(min)+' · cálculo salvo de '+automatic[code]+'.',code,code);
+        if(automatic[code]&&excel.format(min)!==automatic[code]&&min&&!row.fromExcel?.includes(code)&&!r.extra.intervals?.some(i=>i.code===code))warn('manual',code+' ajustado para '+excel.format(min)+' · cálculo salvo de '+automatic[code]+'.',code,code);
       }
       for(const [field,code] of [['HCM','HCT'],['HLL','HLT'],['GBM','GBM']]){
+        if(row.missingPhrases.includes(code)&&!total.codes[code])continue;
         if(!row.invalid.includes(field)&&(values[field]||0)!==(automatic[field]||0))
           problem('quantity',field+' com '+(values[field]||0)+' na linha do Excel e '+(automatic[field]||0)+' nas frases reconhecidas.',code,field);
       }
@@ -168,7 +176,7 @@
       if(!equipment&&(quantity||row.totalMinutes||total.moves||total.opened||total.closed||total.gbm||total.codes.CBR||total.codes.HLT))
         problem('equipment','Movimento ou paralisação sem guindaste. Selecione o CRANE.','','equipment');
       if(row.totalMinutes+outside>60)
-        problem('sum',row.totalMinutes+' min de paralisações'+(outside?' + '+outside+' min fora da operação':'')+' ultrapassam 60 min. Confira os tempos e o ajuste da hora.');
+        problem('sum',row.totalMinutes+' min de paralisações'+(outside?' + '+outside+' min fora da operação':'')+' ultrapassam 60 min. Confira os tempos.');
       if(r.data&&equipment&&!quantity&&!row.totalMinutes&&!row.missingTimes.length&&!row.invalid.length)
         warn('idle-crane',equipment+' sem movimentos nem tempo de paralisação. Confira o lançamento.');
       if(moves&&Object.values(minutes).some(n=>n>=60))warn('stopped',moves+' movimentos com uma parada de pelo menos 60 min.');
@@ -181,6 +189,7 @@
       const heavy={LOAD:0,DISCH:0};
       for(const {code,body,line} of lines){
         if(!code)continue;
+        sourceLine=line;
         if(!known.has(code)){warn('code','Sigla não cadastrada · '+code+'.');continue;}
         if(!body||/\.{3}|…/.test(body))warn('unfinished','Frase incompleta em '+code+'.',code);
         const norm=normalized(line);
@@ -193,7 +202,7 @@
           for(const e of events)if(e.bay)r.places.add(operational(e.bay));
         }
         if(code==='CMO'){
-          const route=/\bbay\s*(\d{1,3})\s+(?:para|p\/)\s*(?:a\s+)?(?:bay\s*)?(\d{1,3})\b/i.exec(body);
+          const route=/\bbays?\s*(\d{1,3})\s*(?:para|p\/|até|-|–|>|→)\s*(?:a\s+)?(?:bay\s*)?(\d{1,3})\b/i.exec(body);
           if(!route)problem('route','CMO sem origem ou destino reconhecido.','CMO');
           else{
             const from=operational(route[1]),to=operational(route[2]);
@@ -202,16 +211,21 @@
           }
         }
         if(code==='HLT'){
-          const match=/^(Descarga excesso de|Carregamento de)\s+(\d+)\b/i.exec(body);
-          if(!match||!Number(match[2])||!places.length)problem('heavy','HLT precisa de carga ou descarga, quantidade e bay.','HLT');
-          if(match)heavy[/^Descarga/i.test(body)?'DISCH':'LOAD']+=Number(match[2]);
+          // "Carregamento de 2", "Descarga excesso de 1" ou "Carregamento do excesso" (um volume).
+          const match=/^(descarga|desembarque|carregamento|embarque)\s+(?:(?:de|do|da)\s+)?(?:excesso\s+(?:de\s+)?)?(\d+)?/i.exec(body);
+          const amount=match?(match[2]?Number(match[2]):/^\S+\s+d[oa]\s+excesso\b/i.test(body)?1:0):0;
+          if(!amount||!places.length)problem('heavy','HLT precisa de carga ou descarga, quantidade e bay.','HLT');
+          if(amount)heavy[/^des/i.test(body)?'DISCH':'LOAD']+=amount;
           if(places.length)r.places.add(places[0]);
         }
         if(code==='GBM'){
-          const m=/^(desceu|desceram|embarcou|embarcaram)\s+(\d+)\s+gear\s*box(?:es)?\s+de\s+(20|40)\s*(?:pés|['"’])/i.exec(body);
-          if(!m||!Number(m[2]))problem('gear','GBM sem ação, quantidade ou tamanho de 20 ou 40 pés reconhecido.','GBM');
+          // Aceita gearbox, box ou caixa de sapata; o tamanho de 20/40 pés é opcional.
+          const m=new RegExp('^('+(api.gearVerbs||'desceu|desceram|embarcou|embarcaram')+')\\s+(\\d+)\\s+(?:gear\\s*box(?:es)?|box(?:es)?|caixas?\\s+de\\s+sapatas?)\\b','i').exec(body);
+          if(m)m[3]=/\b(20|40)\s*(?:pés|pes|ft|['"’])/i.exec(body)?.[1]||'';
+          if(!m||!Number(m[2]))problem('gear','GBM sem ação ou quantidade reconhecida. Ex.: "Desceu 1 gearbox de 40 pés na bay 14".','GBM');
           else{
-            const down=/^des/i.test(m[1]);
+            if(!m[3])warn('gear-size','GBM sem tamanho (20 ou 40 pés). Informe para fechar o saldo de gearboxes em terra.','GBM');
+            const down=/^(des|bai)/i.test(m[1]);
             if(down&&!places.length)problem('gear-bay','Descida de gearbox sem bay.','GBM');
             if(down&&places.length)r.places.add(places[0]);
             const missing=Number(/falta(?:m)?\s+(\d+)\s+box/i.exec(body)?.[1]||0);
@@ -236,6 +250,7 @@
         if(options.details&&['WCB','SFT','JDL','UNS','WR','OTH','CBR','WCY'].includes(code)&&api.generic(code,body))
           warn('detail','Detalhe o motivo de '+code+' além da frase padrão.',code);
       }
+      sourceLine='';
       for(const field of ['LOAD','DISCH'])if(heavy[field]>(values[field]||0))
         warn('heavy-total',heavy[field]+' em excesso e '+(values[field]||0)+' em '+field+'. Confira o lançamento.','HLT',field);
       const intervals=r.extra.intervals||[],covered=new Set(),discounted=new Set();
@@ -255,8 +270,10 @@
       if(r.n4.length){
         if(r.n4.some(e=>e.eq!==equipment))warn('n4-crane','Equipamento diferente do arquivo N4. Confira o terno.','','equipment');
         else for(const e of r.n4)if(e.bay)r.places.add(operational(e.bay));
-        for(const field of ['LOAD','DISCH'])if(r.n4.filter(e=>e.code===field).length!==(values[field]||0))
-          warn('n4-count',field+' diverge dos movimentos importados do N4.','',field);
+        for(const field of ['LOAD','DISCH']){
+          const count=r.n4.filter(e=>e.code===field).length;
+          if(count!==(values[field]||0))warn('n4-count',field+' · '+(values[field]||0)+' na grade e '+count+' no N4. Confira se a importação está completa.','',field);
+        }
       }
       if(allowed.size){
         for(const bay of new Set([...r.places,...r.routes.flatMap(m=>[m.from,m.to])]))if(!allowed.has(bay))
@@ -455,6 +472,33 @@
     const finalId=signature([signatureOf(activeRecords),settingsSignature,issues.map(i=>[i.id,i.checked]),shiftKey(schedule),ship.gangs,options.windows,later]);
     return {current,overview,issues,pending,prior,finalId,options,records,later};
   }
+  // Cache da análise: trocar de linha ou de hora reaproveita o resultado enquanto
+  // nenhum dado mudar. Qualquer gravação de dados do VOS, digitação ou evento de
+  // sincronização invalida tudo. A prévia de importação nunca usa o cache.
+  let dataVersion=0;
+  const cache=new Map();
+  const uiState=/^vos-(schedule-selection|last-work|expanded-ships|error-log|safety|jbs)/;
+  const bump=()=>{dataVersion++;cache.clear();};
+  for(const method of ['setItem','removeItem','clear']){
+    const original=Storage.prototype[method];
+    Storage.prototype[method]=function(...args){
+      if(this===window.localStorage&&!(method!=='clear'&&uiState.test(String(args[0]))))bump();
+      return original.apply(this,args);
+    };
+  }
+  window.addEventListener('storage',bump);
+  for(const name of ['input','change'])document.addEventListener(name,bump,true);
+  for(const name of ['vos-records-synced','vos-rates-updated','vos-analysis-settings','vos-equipment-updated','vos-fleet-updated','vos-ship-removed'])window.addEventListener(name,bump);
+  function analyze(ship,schedule,final=false,preview,through=Infinity){
+    if(preview)return compute(ship,schedule,final,preview,through);
+    const now=stamp(api.brasiliaSchedule());
+    const key=JSON.stringify([dataVersion,now,ship,schedule.date,schedule.shift,!!final,through]);
+    if(cache.has(key))return cache.get(key);
+    const result=compute(ship,schedule,final,preview,through);
+    if(cache.size>24)cache.delete(cache.keys().next().value);
+    cache.set(key,result);
+    return result;
+  }
   const throughHour=(ship,schedule)=>analyze(ship,schedule,false,null,stamp(schedule));
-  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,decodeKey:decode,fleet,prefs,save,bayFor,reloadSettings:()=>{settings=read(settingsKey);},initialHatches:id=>prefs(id).initial||{}};
+  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,decodeKey:decode,fleet,prefs,save,bayFor,reloadSettings:()=>{settings=read(settingsKey);bump();},invalidate:bump,initialHatches:id=>prefs(id).initial||{}};
 })();

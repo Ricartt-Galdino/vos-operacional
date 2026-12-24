@@ -93,7 +93,7 @@
   const gangLabel=gang=>`${Number(gang)||gang}° TERNO`;
   window.vosGangLabel=gangLabel;
   const section=document.createElement('section');section.className='phrase-panel';
-  section.innerHTML='<div class="phrase-heading"><div><p>TEXTO PARA O EXCEL</p><h2>Frases rápidas</h2></div><button id="phrase-edit" aria-haspopup="dialog" aria-controls="phrase-manager">⚙ Personalizar frases</button></div><div class="phrase-hint">Clique no motivo para registrar uma ocorrência. Segure e arraste os botões para ordenar. Você também pode escrever diretamente no texto.</div><div id="phrase-buttons" role="group" aria-label="Motivos de paralisação"></div><label for="phrase-result" class="phrase-label">Texto pronto para copiar</label><textarea id="phrase-result" rows="3" placeholder="Digite aqui ou clique nos botões para adicionar frases."></textarea><div class="phrase-bottom"><span id="phrase-status" role="status" aria-live="polite"></span><div><button id="phrase-undo" disabled>Desfazer</button> <button id="phrase-clear">Limpar texto</button> <button id="phrase-copy" class="primary" disabled>Copiar texto</button></div></div>';
+  section.innerHTML='<div class="phrase-heading"><div><p>TEXTO PARA O EXCEL</p><h2>Frases rápidas</h2></div><button id="phrase-edit" aria-haspopup="dialog" aria-controls="phrase-manager">⚙ Personalizar frases</button></div><div class="phrase-hint">Clique no motivo para registrar uma ocorrência. Segure e arraste os botões para ordenar. Você também pode escrever diretamente no texto.</div><div id="phrase-buttons" role="group" aria-label="Motivos de paralisação"></div><label for="phrase-result" class="phrase-label">Texto pronto para copiar</label><textarea id="phrase-result" rows="3" placeholder="Digite aqui ou clique nas siglas destacadas da tabela (CMO, HCT, GBM, HLT…) para adicionar frases."></textarea><div class="phrase-bottom"><span id="phrase-status" role="status" aria-live="polite"></span><div><button id="phrase-undo" disabled>Desfazer</button> <button id="phrase-clear">Limpar texto</button> <button id="phrase-copy" class="primary" disabled>Copiar texto</button></div></div>';
   document.querySelector('main > .title').after(section);
   const side=document.createElement('button');side.id='phrase-side-tab';side.textContent='✎ Editar frases rápidas';side.setAttribute('aria-haspopup','dialog');side.setAttribute('aria-controls','phrase-manager');document.body.append(side);
   const phraseEditor=document.createElement('div');phraseEditor.className='phrase-editor';
@@ -244,7 +244,7 @@
       b.textContent=n+'º TERNO';b.append(document.createElement('small'));
       b.dataset.gang=n;b.style.setProperty('--tone',accentByGang[n]);
       b.setAttribute('aria-pressed',String(n===Number(gangContext.gang)));
-      b.title=gangLabel(n);
+      b.title=gangLabel(n)+' · Alt+'+n;b.setAttribute('aria-keyshortcuts','Alt+'+n);
       b.addEventListener('click',()=>{
         window.vosStatement?.close();
         if(n===Number(gangContext.gang))return;
@@ -270,7 +270,7 @@
   }
   window.setGangPhraseContext=info=>{
     cancelClear();saveHourlyText();gangContext={...info};syncHourEquipment();
-    updateAccent(info.gang);document.querySelector('.title h1').textContent='Preenchimento';renderGlobalShips();
+    updateAccent(info.gang);document.querySelector('.title h1').textContent='Lançamentos';renderGlobalShips();
 
 
 
@@ -382,7 +382,7 @@
   function groupSameCodes(text){
     const known=new Set(entries.map(entry=>entry.name.trim().toLocaleUpperCase('pt-BR')));
     const blocks=[],byCode=new Map();let current=null;
-    for(const line of text.split('\n')){
+    for(const line of separateOccurrences(text).split('\n')){
       const colon=line.indexOf(':');const code=colon>=0?line.slice(0,colon).trim().toLocaleUpperCase('pt-BR'):'';
       if(known.has(code)){
         if(!byCode.has(code)){const block=[];byCode.set(code,block);blocks.push(block);}
@@ -396,12 +396,13 @@
     if(organized!==result.value){remember();result.value=organized;lastText=organized;updateText();}
   }
   function codesInText(text){
-    return new Set(text.split('\n').flatMap(line=>{
+    return new Set(separateOccurrences(text).split('\n').map(canonicalLine).flatMap(line=>{
       const colon=line.indexOf(':');
       return colon>=0&&line.slice(colon+1).trim()?[line.slice(0,colon).trim().toLocaleUpperCase('pt-BR')]:[];
     }));
   }
   function parseHatchMovements(line){
+    line=canonicalLine(line);
     if(!/^\s*HCT\s*:/i.test(line))return [];
     const events=[];
     for(const match of line.matchAll(/\b(abertura|fechamento|abriu|fechou)\s+(?:de\s+)?(\d+)\s+tampas?\b(?:\s+(?:da\s+|na\s+)?bay\s+(\d{1,3}(?:\s*[,/\-]\s*\d{1,3})*)(?!\d))?/gi)){
@@ -411,9 +412,21 @@
     }
     return events;
   }
+  function separateOccurrences(text){
+    // Only split VOS codes, keeping timestamps and free-form notes intact.
+    return text.replace(/(\S)(?:[ \t\u00a0]+|(?<=[.!?;]))(?=(?:CMO|HCT|HCM|HLL|HSC|WCH|GBM|HLT|CBR|WCY|WCB|SFT|WTH|JDL|UNS|WR|OTH)[ \t]*:)/gi,'$1\n');
+  }
+  // Formas usuais nas planilhas: "HCM:" para tampas (HCT), "HLL:" para excesso (HLT)
+  // e "BAY14" sem espaço. A leitura entende as duas formas sem alterar o texto salvo.
+  function canonicalLine(line){
+    return String(line).replace(/^(\s*)([a-z]+)(\s*:)/i,(all,space,code,colon)=>space+(({HCM:'HCT',HLL:'HLT'})[code.toUpperCase()]||code)+colon)
+      .replace(/\bbays?(?=\d)/gi,match=>match+' ');
+  }
+  const gearVerbs='desceu|desceram|baixou|baixaram|descarregou|desembarcou|embarcou|embarcaram|subiu|subiram|carregou';
   function summarizeOccurrences(text){
     const totals={opened:0,closed:0,moves:0,casaria:0,removed:0,picked:0,gbm:0,unknown:0,openBays:[],closedBays:[],codes:{}};
-    for(const line of text.split('\n')){
+    for(const raw of separateOccurrences(text).split('\n')){
+      const line=canonicalLine(raw);
       const match=/^\s*([a-z0-9]+)\s*:\s*(.+)$/i.exec(line);if(!match)continue;
       const code=match[1].toUpperCase(),body=match[2].trim();if(!body)continue;
       totals.codes[code]=(totals.codes[code]||0)+1;
@@ -424,7 +437,7 @@
       }
       if(code==='CMO'){totals.moves++;if(/(?:com\s+)?passagem de casaria/i.test(body)&&!/(sem|não houve)\s+passagem de casaria/i.test(body))totals.casaria++;}
       if(code==='GBM'){
-        const moved=/^(?:desceu|desceram|embarcou|embarcaram|movimentação\s+de)\s+(\d+)\b/i.exec(body);
+        const moved=new RegExp('^(?:'+gearVerbs+'|movimentação\\s+de)\\s+(\\d+)\\b','i').exec(body);
         const quantity=Number(moved?.[1]);
         if(Number.isSafeInteger(quantity)&&quantity>0)totals.gbm+=quantity;
       }
@@ -445,7 +458,8 @@
       bays.set(bay,{bay,open:amount,initial:amount,opened:0,closed:0,unmatched:0});
     }
     for(const record of records){
-      for(const line of record.text.split('\n')){
+      for(const raw of separateOccurrences(record.text).split('\n')){
+        const line=canonicalLine(raw);
         if(!/^\s*HCT\s*:/i.test(line))continue;
         const parsed=parseHatchMovements(line);
         if(!parsed.length||parsed.some(event=>!event.bay))unknown++;
@@ -490,10 +504,10 @@
   summaryDrawer.append(closeSummary,summaryPanel);
   section.append(summaryDrawer);let summaryScope='hour';
   const summaryButton=document.createElement('button');
-  summaryButton.type='button';summaryButton.textContent='Ocorrências';summaryButton.id='open-summary';
+  summaryButton.type='button';summaryButton.textContent='Resumo de ocorrências';summaryButton.id='open-summary';
   summaryButton.setAttribute('aria-haspopup','dialog');summaryButton.setAttribute('aria-controls',summaryDrawer.id);
   summaryButton.onclick=()=>{summaryDrawer.showModal();summaryDrawer.scrollTop=0;};
-  schedule.append(summaryButton);
+  summaryDrawer.after(summaryButton);
   function hatchExcelValues(count,rate=window.vosExcel.hatchRate(gangContext),minutes=count*rate){
     const time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     return {time,plain:count+'\t'+time,html:'<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body><table><tr><td x:num="'+count+'">'+count+'</td><td x:num="'+(minutes/1440)+'" style="mso-number-format: \'[h]:mm\';">'+time+'</td></tr></table></body></html>'};
@@ -596,7 +610,7 @@
   window.vosExcel.prepareImports(summarizeOccurrences);
   window.vosRecords={
     groupSameCodes,phraseFor:code=>{const entry=entries.find(e=>e.name.trim().toUpperCase()===code);return entry?formatPhrase(entry):'';},
-    summarizeOccurrences,parseHatchMovements,hatchBalances,brasiliaSchedule,switchHour,
+    separateOccurrences,canonicalLine,gearVerbs,summarizeOccurrences,parseHatchMovements,hatchBalances,brasiliaSchedule,switchHour,
     applyImport(texts){
       hourlyTexts=texts;
       phraseInput.value=hourlyTexts[contextKey()]||'';
@@ -1005,7 +1019,17 @@
     entries=next;selected=selected.filter(id=>entries.some(e=>e.id===id));renderButtons();close();$('phrase-status').textContent='Botões e frases salvos neste navegador.';
   });
   $('phrase-result').addEventListener('blur',organizeText);
-  $('phrase-result').addEventListener('input',()=>{cancelClear();remember();lastText=$('phrase-result').value;if(!lastText)selected=[];updateText();});
+  phraseInput.addEventListener('input',()=>{
+    cancelClear();remember();
+    const raw=phraseInput.value,normalized=separateOccurrences(raw);
+    if(normalized!==raw){
+      const {selectionStart:start,selectionEnd:end}=phraseInput;
+      const offset=i=>normalized.length-separateOccurrences(raw.slice(i)).length;
+      phraseInput.value=normalized;
+      phraseInput.setSelectionRange(offset(start),offset(end));
+    }
+    lastText=normalized;if(!lastText)selected=[];updateText();
+  });
   window.addEventListener('vos-before-cell-edit',e=>{
     if(e.detail.key!==contextKey())return;
     remember();history.at(-1).cell=e.detail;$('phrase-undo').disabled=false;

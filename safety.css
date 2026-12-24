@@ -1,0 +1,79 @@
+/* VOS · Dados e backup, avisos e indicador de gravação */
+
+/* Indicador de gravação no topo */
+body>header .save-indicator{
+  margin-left:auto;display:inline-flex;align-items:center;gap:7px;flex:none;
+  min-height:32px;padding:0 12px;border:1px solid #2d4560;border-radius:999px;
+  background:#1a2d44;color:#b7cddd;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap
+}
+body>header .save-indicator:hover{background:#223953;color:#fff}
+body>header .save-indicator i{width:8px;height:8px;border-radius:50%;background:#5fc9a8;box-shadow:0 0 0 3px #5fc9a822}
+body>header .save-indicator.needs-backup i{background:#f0b547;box-shadow:0 0 0 3px #f0b54726}
+body>header .save-indicator.failed{background:#5a1f24;border-color:#a8444c;color:#ffd9dc}
+body>header .save-indicator.failed i{background:#ff6b74;box-shadow:0 0 0 3px #ff6b7433}
+body>header #global-context-controls:not([hidden])~.save-indicator{margin-left:12px}
+@media(max-width:800px){body>header .save-indicator span{display:none}body>header .save-indicator{padding:0 10px}}
+
+/* Avisos (toasts) */
+.safety-toasts{position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;flex-direction:column;gap:10px;width:min(400px,calc(100vw - 36px));pointer-events:none}
+.safety-toast{position:relative;pointer-events:auto;padding:14px 40px 12px 16px;border-radius:10px;background:#fff;color:#142f49;border:1px solid #dbe4ee;border-left:4px solid #265a81;box-shadow:0 12px 32px #10283c2e;font-size:13px;line-height:1.45;animation:safety-in .18s ease-out}
+.safety-toast p{margin:0}
+.safety-toast.safety-error{border-left-color:#c2414b}
+.safety-toast.safety-ok{border-left-color:#2f9a7c}
+.safety-toast-count{margin-left:6px;color:#8a99aa;font-size:11px;font-weight:700}
+.safety-toast-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.safety-toast-actions:empty{display:none}
+.safety-toast-actions button{min-height:32px;padding:0 12px;border:1px solid #c7d5e3;border-radius:7px;background:#f6f9fc;color:#244761;font-size:12px;font-weight:600;cursor:pointer}
+.safety-toast-actions button:first-child{background:#245878;border-color:#245878;color:#fff}
+.safety-toast-close{position:absolute;top:6px;right:6px;width:28px;height:28px;padding:0;border:0;background:none;color:#7b8ea2;font-size:18px;line-height:1;cursor:pointer}
+.safety-toast-close:hover{color:#142f49}
+@keyframes safety-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.safety-toast{animation:none}}
+
+/* Diálogo */
+.safety-dialog{width:min(720px,calc(100vw - 24px))}
+.safety-sub{margin:6px 0 0;color:#536b81;font-size:13px;line-height:1.45;font-weight:400}
+.safety-content{display:flex;flex-direction:column;gap:14px}
+.safety-card{background:#fff;border:1px solid var(--line,#dbe4ee);border-radius:10px;padding:16px 18px;scroll-margin-top:12px}
+.safety-card h3{margin:0 0 8px;font-size:15px;color:#142f49}
+.safety-card>p{margin:0 0 12px;color:#4d6478;font-size:13px;line-height:1.5}
+.safety-status{border-left:4px solid #2f9a7c}
+.safety-status:has(.safety-bad){border-left-color:#c2414b}
+.safety-facts{margin:0 0 12px;padding-left:18px;color:#304a61;font-size:13px;line-height:1.7}
+.safety-bad{color:#a8323c!important;font-weight:600}
+.safety-muted{color:#7b8ea2!important}
+.safety-meter{height:8px;border-radius:99px;background:#e6edf4;overflow:hidden;margin-bottom:6px}
+.safety-meter-bar{height:100%;background:#4d9ec1;border-radius:inherit;min-width:2px}
+.safety-meter-bar.high{background:#d9822b}
+.safety-status small{color:#637a90;font-size:12px}
+.safety-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.safety-dialog .safety-row button,.safety-card>button{min-height:38px;padding:0 14px;border:1px solid #c7d5e3;border-radius:7px;background:#fff;color:#28455d;font-size:13px;font-weight:600;cursor:pointer}
+.safety-dialog .safety-row button:hover,.safety-card>button:hover{background:#edf4fa}
+.safety-dialog button.primary{background:#245878;border-color:#245878;color:#fff}
+.safety-dialog button.primary:hover{background:#1b4661}
+.safety-dialog button.danger{background:#b23a44;border-color:#b23a44;color:#fff}
+.safety-dialog button.danger:hover{background:#962f38}
+.safety-message{margin:10px 0 0;font-size:13px;color:#2f6a55}
+.safety-message:empty{display:none}
+.safety-list{display:flex;flex-direction:column;border:1px solid #e3eaf1;border-radius:8px;margin-bottom:12px;max-height:260px;overflow:auto}
+.safety-list>p{margin:0;padding:12px;font-size:13px}
+.safety-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-top:1px solid #eef2f6}
+.safety-item:first-child{border-top:0}
+.safety-item>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.safety-item strong{font-size:13px;color:#1d3a55}
+.safety-item span{font-size:12px;color:#6a8095;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.safety-item button{flex:none;min-height:32px;padding:0 12px;border:1px solid #c7d5e3;border-radius:7px;background:#fff;color:#28455d;font-size:12px;font-weight:600;cursor:pointer}
+.safety-item button:hover{background:#edf4fa}
+.safety-same{flex:none;font-size:11px;font-style:normal;color:#2f8a6e;font-weight:700}
+.safety-confirm{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #f0c5c9;background:#fff6f7;border-radius:8px;color:#5b2a2f}
+.safety-confirm span{font-size:12px;line-height:1.5;color:#6d4a4e}
+.safety-log{list-style:none;margin:0 0 12px;padding:0;border:1px solid #f0dfe1;border-radius:8px;max-height:200px;overflow:auto}
+.safety-log li{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-top:1px solid #f5e9ea;font-size:12px}
+.safety-log li:first-child{border-top:0}
+.safety-log strong{color:#8a3a42;font-size:11px}
+.safety-log span{color:#3d4f61;overflow-wrap:anywhere}
+.safety-report{display:block;width:100%;margin-top:6px;font:12px/1.4 Consolas,monospace}
+/* Isola o texto do diálogo dos estilos genéricos de <dialog p> do site */
+.safety-dialog p,.safety-dialog li,.safety-dialog span,.safety-dialog small{letter-spacing:0;text-transform:none}
+.safety-dialog .safety-sub,.safety-dialog .safety-card>p{font-weight:400;font-size:13px;line-height:1.5}
+.safety-toast p{letter-spacing:0;font-weight:500;color:#142f49;font-size:13px;text-transform:none}

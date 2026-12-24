@@ -80,11 +80,12 @@
     $('overview-view').hidden=view!=='overview';
     $('learning-view').hidden=view!=='learning';
     $('automatic-view').hidden=view!=='automatic';
-    $('global-context-controls').hidden=['ships','learning','automatic'].includes(view);
+    $('now-view').hidden=view!=='now';
+    $('global-context-controls').hidden=['ships','learning','automatic','now'].includes(view);
     document.body.dataset.view=view;
     if(view==='ships')displayResume();
-    if(['analysis','learning'].includes(view))$('other-tools').open=true;
-    for(const page of ['phrases','ships','analysis','overview','learning','automatic']){
+    if(view==='learning')$('other-tools').open=true;
+    for(const page of ['now','phrases','ships','analysis','overview','learning','automatic']){
       const item=$('nav-'+page);
       item.classList.toggle('active',page===view);
       if(page===view)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');

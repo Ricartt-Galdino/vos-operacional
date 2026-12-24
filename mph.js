@@ -35,7 +35,7 @@
   const legend=el('span','','mph-goal');
   const gap=el('span','','mph-gap'),goals=btn('Metas do navio',showGoals);
   const note=el('span','','mph-state');
-  head.append(el('b','MPH por hora'),status,gap,legend,note,adjust,goals);
+  head.append(el('b','MPH por hora'),status,gap,legend,note,goals); // 'Ajustar hora' removido do cabeçalho a pedido; o botão segue criado para o restante do código.
   panel.append(head,chart);
   const dialog=el('dialog','','mph-dialog'),form=el('form');
   dialog.append(form);document.body.append(dialog);
@@ -99,7 +99,7 @@
     line.append(el('strong',title));
     if(!j){line.append(el('small','Sem tempo útil'));box.append(line);return box;}
     line.append(el('span',fmt.format(p.moves*60/p.minutes)+' / '+fmt.format(p.target)+' MPH'),
-      el('b',verdict(j),'mph-state '+j.state));
+      el('b',verdict(j)+(j.missingMinutes?' · '+j.missingMinutes+' min a conferir':''),'mph-state '+j.state));
     const causes=nd.filter(k=>p.stops[k]>0).sort((a,b)=>p.stops[b]-p.stops[a]);
     box.append(line,el('p',j.stopped+' min de paradas não dedutíveis · MPH líquido '+(j.net==null?'—':fmt.format(j.net))));
     if(j.deficit>1e-9)box.append(el('p','Déficit de '+fmt.format(j.deficit)+' mov. · Paradas explicam '+fmt.format(Math.min(j.deficit,j.explained))+' mov. · Sem explicação '+fmt.format(Math.max(0,j.deficit-j.explained))+' mov.'));
@@ -149,8 +149,12 @@
     const ship=window.vosAssistant.ship();
     const title=el('h3','Metas · '+ship.name);
     title.id='mph-title';dialog.setAttribute('aria-labelledby',title.id);
-    form.replaceChildren(title,el('p','Todos os ternos e períodos registrados. O GROSS considera carga, descarga e 1,5 por tampa. GBM e HLL só entram no MPH por hora.'));
-    title.after(gauges(ship),el('small',totals.exactSpan?'BMPH calculado entre First Move e Last Move.':'BMPH estimado do primeiro ao último horário registrado, com desconto médio das paradas dedutíveis.'));
+    const header=el('div','','goal-header'),caption=el('div');
+    caption.append(title,el('small','Todos os ternos e períodos'));
+    header.append(caption);
+    form.replaceChildren(header,gauges(ship));
+
+    const volumes=el('details','','goal-more');
     if(totals.skipped)form.append(el('strong','Parcial · '+totals.skipped+' hora(s) sem equipamento ou com dados inválidos.'));
     if(ship.predicted){
       const section=el('section','','mph-volume'),expected={...ship.predicted},done={...totals.volume};
@@ -166,13 +170,12 @@
           el('span',delta>0?'Excede em '+delta:delta<0?'Restam '+(-delta):'Confere','mph-state '+(delta>0?'low':delta<0?'full':'met')));
         section.append(line);
       }
-      form.append(section);
+      volumes.append(el('summary','Volumes previstos'),section);
     }
     if(!current.reason&&remaining(current)){
       const hour=el('section','','mph-analysis');
       const detail=explainRow('Hora '+A.label(current.time),{...current,stops:current.row.minutes});
-      detail.open=true;
-      hour.append(detail,el('small','Estimativa para a hora, incluindo GBM e HLL. O Excel classifica a produção por guindaste e por período.'));
+      hour.append(el('b','Hora selecionada · '+current.gang+'º terno · '+current.row.equipment),detail);
       const {missingTimes,missingPhrases}=current.row;
       if(missingTimes.length)hour.append(el('small','Falta tempo · '+missingTimes.join(', ')));
       if(missingPhrases.length)hour.append(el('small','Falta descrição · '+missingPhrases.join(', ')));
@@ -180,7 +183,7 @@
     }
     if(totals.cranes.size){
       const analysis=el('section','','mph-analysis');
-      analysis.append(el('b','Paralisações por guindaste'));
+      analysis.append(el('b','Paradas por guindaste'),el('small','A porcentagem indica quanto da diferença para a meta as paradas explicam.'));
       for(const eq of [...totals.cranes.keys()].sort())analysis.append(explainRow(eq,totals.cranes.get(eq)));
       const shifts=el('details','','mph-shifts');
       shifts.append(el('summary','Conferir por período e terno'));
@@ -192,33 +195,15 @@
         const pad=h=>String(h%24).padStart(2,'0');
         shifts.append(explainRow(date.slice(5).split('-').reverse().join('/')+' · '+pad(shift)+'–'+pad(shift+6)+' · '+gang+'º terno',p));
       }
-      analysis.append(shifts,el('small','A porcentagem mostra quanto do déficit as paradas explicam. A partir de 50% a justificativa é parcial. Com 100%, é completa. HLT, SFT, WTH e JDL já reduzem o tempo bruto.'));
+      analysis.append(shifts);
       form.append(analysis);
     }
-    for(const family of ['STS','MHC']){
-      const p=totals[family],box=el('section','','mph-family');
-      box.append(el('strong','GROSS '+family+' · Meta '+p.target+' MPH'));
-      form.append(box);
-      if(!p.minutes){box.append(el('small','Sem tempo útil registrado'));continue;}
-      const n=remaining(p);
-      const result=el('b',message(n),'mph-gap');
-      result.classList.toggle('reached',!n);
-      box.append(el('p',fmt.format(p.moves)+' mov. em '+E.format(Math.round(p.minutes))+' h · '+fmt.format(60*p.moves/p.minutes)+' MPH'),result);
-      const label=el('label','Minutos adicionais de guindaste'),extra=el('input');
-      extra.type='number';extra.min=0;extra.step=1;extra.value=0;
-      const forecast=el('small','Com o tempo já registrado.');
-      extra.oninput=()=>{
-        const min=extra.valueAsNumber;
-        if(!Number.isSafeInteger(min)||min<0){forecast.textContent='Informe minutos inteiros a partir de zero.';result.textContent='—';return;}
-        const count=remaining(p,min);
-        forecast.textContent=min?'Simulação com mais '+min+' min no total de '+family+'.':'Com o tempo já registrado.';
-        result.textContent=message(count);result.classList.toggle('reached',!count);
-      };
-      label.append(extra);box.append(forecast,label);
-    }
-    form.append(el('small','A simulação não altera o VOS. Dois guindastes trabalhando mais 30 min cada somam 60 min.'),btn('Fechar',()=>dialog.close()));
+
+    if(volumes.childElementCount)form.append(volumes);
+    form.append(btn('Fechar',()=>dialog.close()));
     form.onsubmit=e=>e.preventDefault();form.oninput=null;
     dialog.showModal();
+    dialog.scrollTop=0;
   }
   function edit(){
     const p=current;
@@ -354,5 +339,5 @@
     const active=chart.querySelector('[aria-current]');
     chart.scrollLeft=active?active.offsetLeft-(chart.clientWidth-active.offsetWidth)/2:chart.scrollWidth;
   }
-  window.vosMph={render,calculate,panel,gross,remaining,justification};
+  window.vosMph={render,calculate,panel,gross,remaining,justification,edit};
 })();

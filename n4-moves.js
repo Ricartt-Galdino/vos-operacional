@@ -17,7 +17,8 @@
   }
   const clock=t=>new Date(t).toISOString().slice(11,16);
   const order=list=>list.slice().sort((a,b)=>a.t-b.t);
-  function facts(list,id,showGaps=true){
+  function facts(list,id,showGaps=true,gang){
+    const limit=P.gapMinutes(id,gang);
     const sorted=order(list),bays=[];
     const operational=A.bayFor(id);
     for(const item of sorted){
@@ -25,9 +26,9 @@
       if(bay&&bay!==bays.at(-1))bays.push(bay);
     }
     const gaps=[];
-    if(showGaps)for(let i=1;i<sorted.length;i++)if(sorted[i].t-sorted[i-1].t>=10*60000)gaps.push(clock(sorted[i-1].t)+'–'+clock(sorted[i].t));
+    if(showGaps)for(let i=1;i<sorted.length;i++)if(sorted[i].t-sorted[i-1].t>=limit*60000)gaps.push(clock(sorted[i-1].t)+'–'+clock(sorted[i].t));
     const route=bays.length?(bays.length===1?'Bay ':'Bays ')+bays.join(' → '):'';
-    return [sorted.length===1?'Movimento às '+clock(sorted[0].t):'Primeiro '+clock(sorted[0].t)+' · último '+clock(sorted.at(-1).t),route,gaps.length?'Intervalos ≥10 min a conferir: '+gaps.join(', '):''].filter(Boolean).join(' · ');
+    return [sorted.length===1?'Movimento às '+clock(sorted[0].t):'Primeiro '+clock(sorted[0].t)+' · último '+clock(sorted.at(-1).t),route,gaps.length?'Intervalos ≥'+limit+' min a conferir: '+gaps.join(', '):''].filter(Boolean).join(' · ');
   }
   function summary(r,records){
     const list=r.n4;
@@ -254,7 +255,7 @@
             for(const g of groups){
               const cb=el('input');cb.type='checkbox';cb.checked=!g.conflict;g.cb=cb;
               const row=el('div','','pa-preview');
-              row.append(label(P.name(g.r)+' · '+g.eq+' · LOAD '+(g.values.LOAD??'—')+' → '+g.load+' · DISCH '+(g.values.DISCH??'—')+' → '+g.disch+' ',cb),el('small',facts(g.events,ship.id)));
+              row.append(label(P.name(g.r)+' · '+g.eq+' · LOAD '+(g.values.LOAD??'—')+' → '+g.load+' · DISCH '+(g.values.DISCH??'—')+' → '+g.disch+' ',cb),el('small',facts(g.events,ship.id,true,g.r.gang)));
               if(g.conflict)row.append(el('div','Conferir antes de substituir','pa-warning'));
               preview.append(row);
             }

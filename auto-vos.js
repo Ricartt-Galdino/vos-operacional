@@ -292,7 +292,7 @@
       options.append(planLabel,plan);
       const actions=document.createElement('div');actions.className='fleet-actions';
       const auto=document.createElement('button');auto.type='button';auto.className='fleet-auto';
-      auto.textContent='Importar MoveEvent';auto.onclick=()=>{closeMenus();window.vosAutomatic.open(ship.id,true);};
+      auto.textContent='Importar N4 (MoveEvent)';auto.onclick=()=>{closeMenus();window.vosAutomatic.open(ship.id,true);};
       actions.append(options);body.append(actions);
       window.vosPlan?.mount(plan);
       const hint=document.createElement('small');hint.className='ship-draft-hint';hint.textContent='Digite o nome ou escolha uma sugestão da JBS.';
@@ -321,6 +321,10 @@
       const planning=document.createElement('button');planning.textContent='Planejamento';planning.setAttribute('role','menuitem');
       planning.onclick=()=>{closeMenus();setExpanded(true);options.open=true;};
       popup.insertBefore(planning,remove);
+      const workbook=document.createElement('button');workbook.type='button';workbook.setAttribute('role','menuitem');
+      workbook.textContent='Planilha VOS do navio';
+      workbook.onclick=()=>{closeMenus();enter.click();if(ship.name.trim())window.vosLink.manage(ship.id);};
+      popup.insertBefore(workbook,planning);
       const draftCancel=document.createElement('button');draftCancel.type='button';draftCancel.className='ship-draft-cancel';draftCancel.textContent='×';draftCancel.setAttribute('aria-label','Cancelar novo navio');draftCancel.onclick=()=>remove.click();
       const review=document.createElement('button'),finish=document.createElement('button');
       review.className='port-review';finish.className='port-finish';finish.textContent='Finalizar e arquivar';

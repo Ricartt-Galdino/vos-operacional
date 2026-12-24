@@ -12,20 +12,66 @@
   const first=el('input'),last=el('input');
   for(const input of [first,last])input.type='datetime-local';
   field('FIRST CNTR',first);field('LAST CNTR',last);
+  const options=el('details','','gang-options'),actions=el('div');
+  options.append(el('summary','Editar horários'),actions);actions.hidden=true;
+  for(const input of [first,last]){
+    const text=el('input');
+    text.type='text';text.readOnly=true;text.hidden=true;
+    text.setAttribute('aria-label','Data e hora para copiar');
+    input.after(text);
+    input.addEventListener('pointerdown',event=>{
+      if(options.open||!input.value||event.button!==0)return;
+      event.preventDefault();
+      const [date,time]=input.value.split('T');
+      text.value=date.split('-').reverse().join('/')+'  '+(time.length===5?time+':00':time);
+      input.hidden=true;text.hidden=false;text.focus();text.select();
+    });
+    function close(){text.hidden=true;input.hidden=false;}
+    text.onblur=close;
+    text.onkeydown=event=>{
+      if(event.key==='Escape'){close();input.focus();}
+    };
+  }
   const info=el('span');info.setAttribute('role','status');
   let active,dirty=false;
-  first.oninput=last.oninput=()=>{dirty=true;info.textContent='Horários ainda não aplicados.';};
+  first.oninput=last.oninput=()=>{dirty=true;applyButton.hidden=false;info.textContent='';};
   const group=r=>JSON.stringify([r.id,r.gang]);
   const storage=r=>'vos-gang-hours-v1:'+group(r);
   const read=r=>{try{return JSON.parse(localStorage.getItem(storage(r)))||{};}catch{return {};}};
   const iso=t=>Number.isFinite(t)?new Date(t).toISOString().slice(0,16):'';
   const parse=input=>input.value?Date.parse(input.value+'Z'):null;
+  // FIRST/LAST CNTR do terno: valor editado no VOS > primeiro e último movimento do
+  // MoveEvent (N4) > valor vindo do Excel.
+  let n4Cache={raw:null,map:new Map()};
+  function n4Times(r){
+    const raw=localStorage.getItem('vos-n4-moves-v1')||'{}';
+    if(raw!==n4Cache.raw){
+      const map=new Map();let events={};
+      try{events=JSON.parse(raw)||{};}catch{}
+      for(const [k,list] of Object.entries(events)){
+        const other=A.decodeKey(k);if(!other||!Array.isArray(list))continue;
+        for(const e of list){
+          if(!Number.isFinite(e?.t))continue;
+          const g=group(other),cur=map.get(g)||{first:Infinity,last:-Infinity};
+          cur.first=Math.min(cur.first,e.t);cur.last=Math.max(cur.last,e.t);map.set(g,cur);
+        }
+      }
+      n4Cache={raw,map};
+    }
+    return n4Cache.map.get(group(r))||null;
+  }
+  function times(r,fallback={}){
+    const data=read(r),n4=n4Times(r);
+    const pick=k=>Object.hasOwn(data,k)?data[k]:n4?n4[k]:fallback[k];
+    return {first:pick('first'),last:pick('last'),fromN4:Boolean(n4)};
+  }
   function save(change){
     const r=active;
     try{localStorage.setItem(storage(r),JSON.stringify({...read(r),...change}));}
     catch{info.textContent='Erro ao salvar neste navegador.';return;}
     window.dispatchEvent(new Event('vos-rates-updated'));
     info.textContent='Salvo';
+    return true;
   }
   function adjust(key){
     const base=E.mphData(key)||{},r=A.decodeKey(key);
@@ -64,7 +110,10 @@
     const r={id:ctx.id,gang:ctx.gang,...window.getVosSchedule()},key=A.keyOf(r);
     const same=active&&A.keyOf(active)===key;
     if(same&&bar.contains(document.activeElement))return;
-    if(!same)dirty=false;
+    if(!same){
+      dirty=false;options.open=false;
+      for(const input of [first,last]){input.hidden=false;input.nextElementSibling.hidden=true;}
+    }
     active=r;
     const data=read(r);
     driver.value=driverAt(r);
@@ -77,10 +126,12 @@
         if(other&&group(other)===group(r)&&(b.mph?.first||b.mph?.last)){imported=b.mph;break;}
       }
     }
+    const shown=times(r,imported||{});
     for(const [input,k] of [[first,'first'],[last,'last']]){
-      input.value=iso(Object.hasOwn(data,k)?data[k]:imported?.[k]);
-      input.title='Horário do '+r.gang+'º terno. Aplique para salvar e atualizar o MPH.';
+      input.value=iso(shown[k]);
+      input.title=(shown.fromN4&&!Object.hasOwn(data,k)?'Do MoveEvent (N4). ':'')+'Clique para selecionar e copiar. Para editar, abra Editar horários.';
     }
+    applyButton.hidden=true;
     info.textContent='';
   }
   driver.onchange=()=>save({drivers:{...read(active).drivers,[A.keyOf(active)]:driver.value.trim()}});
@@ -89,23 +140,14 @@
     if(!first.validity.valid||!last.validity.valid||(a!=null&&b!=null&&b<a)){
       info.textContent='Confira as datas. LAST deve ser igual ou posterior a FIRST.';return;
     }
-    dirty=false;
-    save({first:a,last:b});
-  }
-  bar.append(btn('Aplicar horários',apply),info);
-  const suggest=btn('Usar horários N4',()=>{
-    const events=JSON.parse(localStorage.getItem('vos-n4-moves-v1')||'{}');
-    let min=Infinity,max=-Infinity;
-    for(const [k,list] of Object.entries(events)){
-      const r=A.decodeKey(k);
-      if(!r||group(r)!==group(active))continue;
-      for(const e of list)if(Number.isFinite(e.t)){min=Math.min(min,e.t);max=Math.max(max,e.t);}
+    if(save({first:a,last:b})){
+      dirty=false;applyButton.hidden=true;options.open=false;
+      render(active);
     }
-    if(!Number.isFinite(min)){info.textContent='Sem movimentos N4 neste terno.';return;}
-    first.value=iso(min);last.value=iso(max);dirty=true;
-    info.textContent='Confira antes de aplicar. Se ainda está operando, limpe LAST.';
-  });
-  info.before(suggest);
+  }
+  const applyButton=btn('Aplicar horários',apply);
+  applyButton.hidden=true;
+  bar.append(applyButton,options,info);
   function setDriver(r,name,fill=false){
     const data=read(r),cells={...data.cells};
     for(let hour=r.hour;hour<(fill?6:r.hour+1);hour++){
@@ -117,5 +159,5 @@
     catch{info.textContent='Erro ao salvar operador.';return;}
     window.dispatchEvent(new Event('vos-rates-updated'));
   }
-  window.gangHours={bar,adjust,render,driverAt,read,setDriver,drivers:DRIVERS};
+  window.gangHours={bar,actions,adjust,render,driverAt,read,times,setDriver,drivers:DRIVERS};
 })();

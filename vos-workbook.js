@@ -337,7 +337,18 @@
     }
     return result;
   }
-  window.vosWorkbook={read:f=>read(f),planning,moves:f=>read(f,'moves'),archive,nodes,rich,cells,cols,codes,firstDate,timestamp};
+  // Tipo do arquivo, para levar cada um à tela certa: 'backup' (.json), 'vos'
+  // (planilha VOS 4.0), 'sheet' (outro Excel: MoveEvent, CPD...) ou 'unknown'.
+  async function kind(file){
+    if(/\.json$/i.test(file?.name||''))return 'backup';
+    if(!/\.(xlsx|xlsm)$/i.test(file?.name||''))return 'unknown';
+    try{
+      const {xml}=await archive(file),wb=await xml('xl/workbook.xml');
+      const names=new Set(nodes(wb,'sheet').map(s=>str(s.getAttribute('name')).replace(/\s/g,'').toUpperCase()));
+      return names.has('1STGANG')&&names.has('OPERATIONALBREAKDOWN')?'vos':'sheet';
+    }catch{return 'unknown';}
+  }
+  window.vosWorkbook={read:f=>read(f),kind,planning,moves:f=>read(f,'moves'),archive,nodes,rich,cells,cols,codes,firstDate,timestamp};
   const key=id=>'vos-cpd-v1:'+id;
   function saved(id){try{return JSON.parse(localStorage.getItem(key(id)));}catch{return null;}}
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}

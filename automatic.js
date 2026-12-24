@@ -15,7 +15,7 @@
   const current=(ship,r)=>E.equipmentFor({id:ship.id,gang:r.gang,equipment:ship.equipment?.[r.gang-1]||''},A.keyOf(r));
   const fields=['time','code','equipment','unit','from','to','visit','eventId','eventType','exclude'];
   async function readFiles(files){
-    const records=[],cranes=new Map(),visits=new Set();
+    const records=[],cranes=new Map(),visits=new Set(),positions=new Set();
     let epoch,signature,map;
     for(const file of files){
       let found=false;
@@ -38,6 +38,10 @@
           if(map.exclude&&!/^(no|n|false|não|nao|0)$/i.test(String(item.exclude).trim()))continue;
           const id=N.craneCode(item.equipment),time=N.parseDate(item.time,epoch);
           if(item.visit)visits.add(String(item.visit).trim().toUpperCase());
+          for(const slot of [item.from,item.to]){
+            const match=/^V-(.+)-\d{6,7}$/i.exec(String(slot).trim());
+            if(match)positions.add(match[1].toUpperCase());
+          }
           if(!id||!Number.isFinite(time))continue;
           if(!cranes.has(id))cranes.set(id,{id,eq:N.suggestion(id),times:new Set(),first:time,last:time});
           const c=cranes.get(id);
@@ -45,8 +49,9 @@
         }
         found=true;
       }
-      if(!found)throw Error(file.name+' · Selecione o MoveEvent com Crane CHE, From Position e To Position. Para outros formatos, use Preenchimento → Mais → Outros formatos N4.');
+      if(!found)throw Error(file.name+' · Selecione o MoveEvent com Crane CHE, From Position e To Position. Para outros formatos, use Lançamentos → Mais → Outros formatos N4.');
     }
+    if(!visits.size)for(const pos of positions)visits.add(pos);
     if(visits.size>1)throw Error('Há viagens diferentes. Escolha arquivos de uma única viagem.');
     if(!cranes.size||cranes.size>30)throw Error('Confira as colunas de horário, equipamento e exclusão.');
     return {records,cranes,epoch,map,visit:[...visits][0]};
@@ -109,7 +114,7 @@
       g.rates=basis?.rates||E.configuredRates();
       if(g.events.some(e=>e.eq!==g.eq)||basis?.equipment&&basis.equipment!==g.eq&&
         (g.before||Object.keys(g.values).length)||!g.added&&was!==g.eq){
-        g.blocked='Confira o equipamento já registrado no Preenchimento.';
+        g.blocked='Confira o equipamento já registrado em Lançamentos.';
       }
       if(was&&was!==g.eq){g.conflict=true;g.notes.push('Trocar '+equipment(was)+' nesta hora');}
       if(g.conflict&&g.added)g.notes.push('Substitui LOAD '+(g.values.LOAD??'—')+' e DISCH '+(g.values.DISCH??'—'));
@@ -324,11 +329,19 @@
     P.refresh();
   }
   drawer.addEventListener('close',restore);
-  window.vosAutomatic.inline=id=>{
+  window.vosAutomatic.inline=(id,files)=>{
     requestedShip=id;drawer.append(page);page.hidden=false;
-    start();drawer.showModal();drawer.scrollTop=0;
+    start(files);drawer.showModal();drawer.scrollTop=0;
   };
-  function start(){
+  function knownShips(fleet,visit){
+    if(!visit)return [];
+    const ids=new Set();
+    for(const [key,list] of Object.entries(JSON.parse(localStorage.getItem('vos-n4-moves-v1')||'{}'))){
+      if(list.some(event=>event.route===visit))ids.add(A.decodeKey(key)?.id);
+    }
+    return fleet.filter(s=>ids.has(s.id)||JSON.parse(localStorage.getItem('vos-cpd-v1:'+s.id)||'{}').visit===visit);
+  }
+  function start(dropped){
 
     const generation=++version;
     const fleet=A.fleet();
@@ -340,10 +353,10 @@
       empty.append(el('strong','Cadastre um navio antes de importar.'),btn('Ir para Navios',()=>window.showVosView('ships'),'af-primary'));
       page.append(empty);return;
     }
-    const active=(page.parentNode===drawer?P.ship()?.id:'')||requestedShip||document.getElementById('global-ship-select').value||P.ship()?.id;
+    const active=requestedShip||P.ship()?.id||document.getElementById('global-ship-select').value;
     requestedShip='';
     const picker=select(fleet.map(s=>[s.id,s.name]),fleet.find(s=>s.id===active)?.id||fleet[0].id,'Navio');
-    picker.disabled=drawer.open||page.parentNode===drawer;
+    picker.disabled=page.parentNode===drawer&&!dropped;
     head.append(label('Navio',picker));
     const source=el('div','','af-box af-file'),intro=el('div'),file=el('input'),status=el('div','','af-error');
     file.type='file';file.multiple=true;file.accept='.xlsx,.xlsm';file.hidden=true;
@@ -364,6 +377,10 @@
       const ship=fleet.find(s=>s.id===picker.value);
       window.dispatchEvent(new CustomEvent('vos-analysis-ship',{detail:ship.id}));
       if(!input)return;
+      if(input.matches.length&&!input.matches.includes(ship.id)){
+        content.replaceChildren(el('p','Viagem vinculada a '+fleet.filter(s=>input.matches.includes(s.id)).map(s=>s.name).join(' / ')+'. Confira o navio.','af-error'));
+        return;
+      }
       const cranes=[...input.cranes.values()];
       if(!keepLinks){activeId=cranes[0].id;applied.clear();drafts.clear();}
       const panel=el('section','','af-box'),grid=el('div','','af-cranes'),review=el('div');
@@ -439,10 +456,26 @@
         const parsed=await readFiles(files);
         if(generation!==version||token!==loadId)return;
         input=parsed;
+        const matches=knownShips(fleet,input.visit);
+        input.matches=matches.map(s=>s.id);
+        if(matches.length===1&&!picker.disabled)picker.value=matches[0].id;
         const all=[...input.cranes.values()],first=Math.min(...all.map(c=>c.first)),last=Math.max(...all.map(c=>c.last));
         desc.textContent=(input.visit?'Viagem '+input.visit+' · ':'')+dateTime(first)+' até '+(A.dateLabel(first)===A.dateLabel(last)?clock(last):dateTime(last));
-        open.textContent='Trocar arquivo';render();
-      }catch(e){desc.textContent='Confira o arquivo do N4.';status.textContent=e.message;}
+        open.textContent='Trocar arquivo';
+        if(dropped&&matches.length!==1&&fleet.length>1){
+          const choose=el('div','','af-box');
+          choose.append(el('strong','Confirme o navio desta viagem'));
+          for(const s of matches.length?matches:fleet)choose.append(btn(s.name,()=>{picker.value=s.id;render();},'af-primary'));
+          content.replaceChildren(choose);
+        }else render();
+      }catch(e){
+        desc.textContent='Confira o arquivo do N4.';status.textContent=e.message;
+        const vos=files.length===1&&await window.vosWorkbook.kind(files[0])==='vos';
+        if(vos&&token===loadId){
+          status.textContent='Este arquivo é uma planilha VOS, não um MoveEvent. ';
+          status.append(btn('Continuar VOS do Excel',()=>window.vosImport.openFile(files[0],null,picker.value),'af-primary'));
+        }
+      }
       finally{if(token===loadId)open.disabled=false;}
     }
     picker.onchange=()=>render();
@@ -451,6 +484,7 @@
     source.ondragleave=()=>source.classList.remove('over');
     source.ondrop=e=>{e.preventDefault();source.classList.remove('over');load(Array.from(e.dataTransfer.files));};
     render();
+    if(dropped)load(dropped);
   }
   function renderReview(root,result,active,onApplied){
     const {groups,ship,duplicates,skipped}=result;
@@ -546,9 +580,10 @@
       const cell=(n,title)=>{const v=el('div',String(n),'af-count');v.prepend(el('span',title));return v;};
       row.append(toggle(main,A.label(g.r.time)),info,cell(g.load,'Carga'),cell(g.disch,'Descarga'),actions);
       actions.append(el('span',clock(g.events[0].t)+' – '+clock(g.events.at(-1).t),'af-route'));
+      const threshold=P.gapMinutes(ship.id,g.r.gang)*60000;
       for(let i=1;i<g.events.length;i++){
         const prev=g.events[i-1],next=g.events[i];
-        if(next.t-prev.t>=600000)actions.append(el('span','Intervalo entre movimentos · '+clock(prev.t)+' – '+clock(next.t)+' · conferir','af-route'));
+        if(next.t-prev.t>=threshold)actions.append(el('span','Intervalo entre movimentos · '+clock(prev.t)+' – '+clock(next.t)+' · conferir','af-route'));
       }
       if(g.blocked)actions.append(el('div',g.blocked,'af-warn'));
       if(!g.added)actions.append(el('span','Produção já importada','af-route'));
@@ -604,4 +639,30 @@
   }
   window.addEventListener('vos-view',e=>{if(drawer.open){drawer.close();restore();}if(e.detail==='automatic'){page.hidden=false;start();}else{version++;}});
   window.addEventListener('vos-fleet-updated',()=>{if(!page.hidden)start();});
+  const dropHint=el('div','Solte o arquivo: MoveEvent do N4, planilha VOS ou backup','n4-drop-hint');
+  dropHint.hidden=true;document.body.append(dropHint);
+  const fileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+  let hideHint;
+  document.addEventListener('dragover',e=>{
+    if(e.defaultPrevented||!fileDrag(e))return;
+    e.preventDefault();
+    if(document.querySelector('dialog[open]')||!A.fleet().length)return;
+    dropHint.hidden=false;clearTimeout(hideHint);hideHint=setTimeout(()=>dropHint.hidden=true,500);
+  });
+  document.addEventListener('drop',async e=>{
+    dropHint.hidden=true;
+    if(e.defaultPrevented||!fileDrag(e))return;
+    e.preventDefault();
+    if(document.querySelector('dialog[open]'))return;
+    const files=Array.from(e.dataTransfer.files);
+    if(!files.length)return;
+    // Cada arquivo vai para o lugar certo: backup, planilha VOS ou MoveEvent.
+    const kinds=await Promise.all(files.map(f=>window.vosWorkbook.kind(f)));
+    if(kinds.length===1&&kinds[0]==='backup'){window.vosSafety?.open();return P.notify('Para restaurar o backup, use "Restaurar de arquivo" em Dados e backup.');}
+    if(kinds.length===1&&kinds[0]==='vos')return window.vosImport.openFile(files[0],null);
+    if(!A.fleet().length)return P.notify('Cadastre um navio antes de importar o MoveEvent.');
+    if(kinds.some(k=>k!=='sheet'))return P.notify('Solte um MoveEvent (.xlsx), uma planilha VOS (.xlsm) ou um backup (.json).');
+    if(document.body.dataset.view==='automatic')start(files);
+    else window.vosAutomatic.inline(P.ship()?.id,files);
+  });
 })();

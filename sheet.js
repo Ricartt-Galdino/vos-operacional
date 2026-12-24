@@ -4,12 +4,10 @@
   const {el}=window.vosAssistant;
   const crew=document.querySelector('.phrase-panel'),schedule=crew.querySelector('.phrase-schedule');
   const hours=$('phrase-hours'),fields=[...E.copyFields.moves,...E.copyFields.stops];
-  const live=el('span','','sheet-live');
-  $('open-summary').before(live);
-  const clock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+
   function tick(){
     const now=new Date(),real=window.vosBrasiliaSchedule(now),view=window.getVosSchedule();
-    live.textContent='Brasília · '+clock.format(now);
+
     for(const button of hours.children){
       const current=real.date===view.date&&real.shift===view.shift&&real.hour===Number(button.dataset.hour);
       if(current)button.setAttribute('aria-current','time');else button.removeAttribute('aria-current');
@@ -227,7 +225,45 @@
     const controls=el('div','','sheet-actions');
     $('summary-drawer').append(controls);
     controls.append(panel.querySelector('.excel-recalculate'));
-    $('summary-drawer').append(el('span','Atalhos na grade · Enter ↓  ·  Shift + Enter ↑  ·  Tab →','sheet-hint'));
+    $('summary-drawer').append(el('span','Atalhos na grade · Enter ↓  ·  Shift + Enter ↑  ·  Tab →  ·  Alt + ← → hora  ·  Alt + 1 a 5 terno  ·  Alt + P próxima pendência','sheet-hint'));
+  }
+  function sheetData(states,slot,requested){
+    const summary={TOTAL:0};
+    const lines=states.map((r,index)=>{
+      const key=window.vosAnalysis.keyOf({...slot,hour:index});
+      const adjust=window.gangHours.adjust(key);
+      const mph=window.vosMph.calculate(r,adjust);
+      const deficit=requested&&!mph.reason&&mph.value+1e-9<mph.target;
+      const qty=delay(r);
+      summary.TOTAL+=qty;
+      const gut=window.vosStatement.gut({...slot,hour:index},r,adjust,states);
+      summary.GUT=(summary.GUT||0)+gut;
+      for(const [code,v] of [['LOAD',adjust.load2],['DISCH',adjust.disch2]])if(v)summary[code]=(summary[code]||0)+v;
+      for(const code of fields){
+        const value=r.values[code]??r.minutes[code];
+        if(value!=null)summary[code]=(summary[code]||0)+value;
+      }
+      return {adjust,deficit,qty,gut};
+    });
+    return {lines,summary};
+  }
+  window.vosPeriodSheet={sheetData,select};
+  // Troca de linha suave: os campos de edição deslizam da linha anterior até a nova
+  // enquanto as alturas das linhas mudam por transição (motion.css). Só anima entre
+  // horas do mesmo terno e escala; trocar de terno, escala ou navio é imediato.
+  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let glideFrom=null,glideContext='';
+  function glide(context){
+    const from=glideFrom;
+    glideFrom=active;
+    const same=context===glideContext;glideContext=context;
+    if(!same||from==null||from===active||calm?.matches||typeof grid.animate!=='function')return;
+    const row=parseFloat(getComputedStyle(grid).getPropertyValue('--row-height'))||32;
+    const offset=(from-active)*row;
+    for(const block of grid.querySelectorAll('.excel-cells[data-block]')){
+      block.animate([{transform:'translateY('+offset+'px)',opacity:.55},{transform:'none',opacity:1}],
+        {duration:170,easing:'cubic-bezier(.2,.7,.2,1)'});
+    }
   }
   function render(states){
     const panel=crew.querySelector('.excel-panel');
@@ -242,21 +278,14 @@
     grid.querySelector('.req-select').value=requested?'REQUESTED':'NOT REQUESTED';
     grid.classList.toggle('requested',requested);
     updateHeadings(current);
+    glide([ctx.id,ctx.gang,window.getVosSchedule().date,window.getVosSchedule().shift].join('|'));
     grid.style.setProperty('--active-row',String(active+3));
     grid.style.setProperty('--hour-tracks',rows.map((_,i)=>i===active?'var(--focus-height)':'var(--row-height)').join(' '));
     remarkContext.textContent=ctx.gang+'° TERNO   /   '+current.label+'   /   '+pretty(current.equipment);
-    const summary={TOTAL:0};
+    const {lines,summary}=sheetData(states,slot,requested);
     for(const r of states){
       const selected=r.index===active;
-      const key=window.vosAnalysis.keyOf({...window.getVosSchedule(),id:ctx.id,gang:ctx.gang,hour:r.index});
-      const adjust=window.gangHours.adjust(key);
-      const mph=window.vosMph.calculate(r,adjust);
-      const deficit=requested&&!mph.reason&&mph.value+1e-9<mph.target;
-      const qty=delay(r);
-      summary.TOTAL+=qty;
-      const gut=window.vosStatement.gut({...slot,hour:r.index},r,adjust,states);
-      summary.GUT=(summary.GUT||0)+gut;
-      for(const [code,v] of [['LOAD',adjust.load2],['DISCH',adjust.disch2]])if(v)summary[code]=(summary[code]||0)+v;
+      const {adjust,deficit,qty,gut}=lines[r.index];
       for(const [code,cell] of rows[r.index]){
         const data=fields.includes(code);
         if(code==='DRIVER'||code==='CHANGE'||code==='GUT'){
@@ -273,7 +302,6 @@
           continue;
         }
         const value=r.values[code]??r.minutes[code];
-        if(data&&value!=null)summary[code]=(summary[code]||0)+value;
         if(cell.hidden!==(selected&&data))cell.hidden=selected&&data;
         const missing=r.missingTimes.includes(code);
         if(selected&&data){

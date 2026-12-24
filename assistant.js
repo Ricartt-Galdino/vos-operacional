@@ -21,6 +21,7 @@
     return {raw,data,context:key()};
   }
   function commit(plan){
+    window.vosSafety?.checkpoint('Antes de aplicar lançamentos');
     const {raw,data}=plan;
     if(plan.context!==key()||Object.keys(keys).some(p=>raw[p]!==localStorage.getItem(keys[p])))throw Error('Dados alterados. Confira uma nova prévia.');
     const changed=[];
@@ -98,18 +99,30 @@
   }
   // Each gap belongs to the hour of the next move. Never connect different
   // cranes, gangs or non-adjacent hourly batches. Subtract timed intervals only.
+  const gapDefault=8,gapKey=id=>'vos-gap-minutes-v1:'+id;
+  function gapMinutes(id,gang){
+    try{
+      const n=JSON.parse(localStorage.getItem(gapKey(id)))?.[gang];
+      if(Number.isSafeInteger(n)&&n>0)return n;
+    }catch{}
+    return gapDefault;
+  }
+  function saveGapMinutes(id,values){
+    localStorage.setItem(gapKey(id),JSON.stringify(values));
+  }
   function movementGaps(records,id){
     const result=[],resolve=A.bayFor(id),last=new Map();
     for(const r of records){
       if(!r.equipment||!r.n4?.length||r.n4.some(e=>e.eq!==r.equipment)){
         last.delete(r.gang);continue;
       }
+      const threshold=gapMinutes(id,r.gang)*minute;
       for(const move of [...r.n4].sort((x,y)=>x.t-y.t)){
         const prev=last.get(r.gang);
         last.set(r.gang,{move,r});
         if(!prev||prev.move.eq!==move.eq||r.time-prev.r.time>hour)continue;
         const start=Math.floor(prev.move.t/minute)*minute,end=Math.floor(move.t/minute)*minute;
-        if(end-start<10*minute)continue;
+        if(move.t-prev.move.t<threshold)continue;
         const rows=prev.r===r?[r]:[prev.r,r],cuts=[];
         const times=new Map();
         for(const row of rows){
@@ -254,6 +267,19 @@
       n?.scrollIntoView?.({block:'center'});n?.focus();
     }
   }
+  // Próxima pendência do terno depois da hora aberta; sem outra hora, passa aos demais ternos
+  // e por fim volta à própria hora. Devolve false quando não há nada pendente no navio.
+  function nextPending(){
+    const s=ship();if(!s)return false;
+    const m=A.analyze(s,sc()),gang=Number(ctx().gang),time=A.stamp(sc()),own=pending(m,gang);
+    let item=own.find(i=>i.r.time>time)||own.find(i=>i.r.time<time);
+    for(let n=1;!item&&n<5;n++)item=pending(m,(gang-1+n)%5+1)[0];
+    item||=own[0];
+    if(!item)return false;
+    follow(s,item);
+    notify(name(item.r)+' — '+item.label);
+    return true;
+  }
   function queue(){
     const s=ship(),gang=ctx().gang,list=pending(A.analyze(s,sc()),gang);
     show('Pendências do '+gang+'º terno · '+list.length);
@@ -325,7 +351,7 @@
     const plan=Object.entries(window.vosPlan.bays(s.id)||{}).find(([bay])=>+bay===+pos)?.[1];
     const initial=A.bayFor(s.id)(m.options.positions?.[r.equipment]);
     showBays(m,r,initial);
-    window.vosDeck?.refresh(s,m,o,r);
+    window.vosDeck?.refresh(s,m,r);
     const crane=r.equipment||'Sem equipamento';
     const current=location?.record?' · Bay '+pos:o.uncertain.has(r.equipment)?' · Conferir bay':initial&&!pos?' · Bay atual desconhecida':'';
     const start=btn(initial?'Bay inicial · '+initial:'Definir bay inicial',()=>A.openInitialBays(s,r.equipment),'pa-start');
@@ -355,7 +381,7 @@
     const items=pending(m,r.gang);
     next.textContent='Pendências · '+items.length;
     next.hidden=!items.length;
-    next.title='Ver pendências do '+r.gang+'º terno nesta escala';
+    next.title='Ver pendências do '+r.gang+'º terno nesta escala · Alt+P abre a próxima';
     const panel=document.querySelector('.sheet-scroll')||document.querySelector('.excel-blocks');if(panel&&!balance.isConnected)panel.after(balance);
     const total=r.row.totalMinutes,unique=new Set(),intervals=r.extra.intervals||[];
     let duration=0;
@@ -378,10 +404,19 @@
     },'pa-forward'));
   }
   let timer;
-  function schedule(){clearTimeout(timer);timer=setTimeout(refresh,140);}
-  for(const event of ['vos-progress-updated','vos-analysis-settings','vos-launch-updated','vos-records-synced','vos-rates-updated'])window.addEventListener(event,schedule);
+  // Digitação espera 140 ms; troca de hora atualiza logo após a tela pintar.
+  function schedule(delay=140){clearTimeout(timer);timer=setTimeout(refresh,delay);}
+  for(const event of ['vos-progress-updated','vos-analysis-settings','vos-launch-updated','vos-records-synced','vos-rates-updated'])window.addEventListener(event,()=>schedule());
   window.addEventListener('vos-view',e=>{if(e.detail==='phrases')schedule();else clearTimeout(timer);});
-  window.addEventListener('vos-context',()=>{delete trail.dataset.signature;trail.replaceChildren();context.replaceChildren();guidance.replaceChildren();balance.replaceChildren();schedule();});
+  let lastCrew='';
+  window.addEventListener('vos-context',e=>{
+    delete trail.dataset.signature;
+    // Só limpa os painéis ao trocar de navio ou terno; entre horas o conteúdo é
+    // substituído na atualização, sem piscar vazio.
+    const crew=e.detail?.id+'/'+e.detail?.gang;
+    if(crew!==lastCrew){lastCrew=crew;trail.replaceChildren();context.replaceChildren();guidance.replaceChildren();balance.replaceChildren();}
+    schedule(30);
+  });
 
   const stops=['CBR','WCY','WCB','SFT','WTH','JDL','UNS','WR','OTH'];
   const hh=h=>String(h).padStart(2,'0');
@@ -408,7 +443,7 @@
       d.bases[k]??={equipment:before.equipment,rates:E.configuredRates()};
       const list=extra.intervals??=[];
       const mins=slot.end-slot.start,old=before.minutes[code]||0;
-      if(list.some(i=>i.start<slot.end&&slot.start<i.end))throw Error(name(r)+' · Intervalo sobreposto. Confira em Bays e intervalos.');
+      if(list.some(i=>i.start<slot.end&&slot.start<i.end))throw Error(name(r)+' · Já há uma parada nesse intervalo. Confira o início e o fim.');
       if(before.invalid.includes(code))throw Error(name(r)+' · Corrija o tempo de '+code+'.');
       const pattern=new RegExp('^\\s*'+code+'\\s*:','i');
       let entries=prior.split('\n');
@@ -437,7 +472,16 @@
       if(gap.hint)body.append(el('p',gap.hint+' Ajuste o início e o fim conforme a parada real.'));
       code.add(new Option('Selecione o motivo',''));
     }
-    for(const c of stops)code.add(new Option(c+' · '+E.descriptions[c],c));
+    const guided={HCT:'Abertura ou fechamento de tampas',CMO:'Translado / casaria',HSC:'Passagem de serviço',WCH:'Remoção na praça',HLT:'Excesso de carga',GBM:'Gearbox'};
+    let stopList=code;
+    if(gap){
+      const operations=el('optgroup');
+      operations.label='Operações com preenchimento guiado';
+      for(const [c,title] of Object.entries(guided))operations.append(new Option(c+' · '+title,c));
+      stopList=el('optgroup');stopList.label='Paralisações por intervalo';
+      code.append(operations,stopList);
+    }
+    for(const c of stops)stopList.append(new Option(c+' · '+E.descriptions[c],c));
     code.value=initial;phrase.rows=2;
     const start=input('time',hh(new Date(time).getUTCHours())+':00'),end=input('time','');
     if(gap){start.value=hhmm(gap.a);end.value=hhmm(gap.b);}
@@ -458,12 +502,20 @@
     }));
     times.append(label('Início · '+A.dateLabel(time),start),label('Fim',end));
     const preview=el('div','','pa-preview');
-    body.append(label('Paralisação',code));
+    body.append(label(gap?'O que aconteceu?':'Paralisação',code));
+    const intervalStart=body.children.length;
     if(!onlyHistory)body.append(times,gangs);
     body.append(label('Frase para o VOS',phrase),history);
     if(!onlyHistory)body.append(label('Substituir frase e tempo desta sigla quando não houver intervalo registrado ',replace),preview);
     const submit=btn(onlyHistory?'Adicionar frase':'Conferir distribuição',apply,'pa-primary');
     actions.append(submit);
+    const intervalFields=Array.from(body.children).slice(intervalStart);
+    const note=el('small'),next=btn('',()=>{
+      if(!guided[code.value])return;
+      dialog.close();
+      openCode(code.value);
+    },'pa-primary');
+    if(gap){body.append(note);actions.append(next);}
     if(gap)actions.append(btn('Ignorar nesta sessão',()=>{dismissed.add(gap.id);dialog.close();refresh();}));
     let draft;
     function invalidate(){draft=null;status.textContent='';preview.replaceChildren();submit.textContent=onlyHistory?'Adicionar frase':'Conferir distribuição';}
@@ -471,6 +523,17 @@
     dialog.addEventListener('close',()=>{body.oninput=body.onchange=null;},{once:true});
     async function suggest(){
       const c=code.value;
+      if(gap){
+        const isGuided=!!guided[c];
+        for(const field of [...intervalFields,submit])field.style.display=c&&!isGuided?'':'none';
+        next.style.display=isGuided?'':'none';
+        note.style.display=isGuided?'':'none';
+        if(isGuided){
+          next.textContent='Preencher '+c+' →';
+          note.textContent='O registro será feito na hora selecionada. Os minutos do intervalo não serão somados automaticamente.';
+          return;
+        }
+      }
       if(!c){phrase.value='';history.replaceChildren();return;}
       phrase.value=R.phraseFor(c).replace(/^[^:]+:\s*/,'');
       history.replaceChildren();
@@ -503,12 +566,12 @@
   const extras=el('details','','pa-more'),menu=el('div');
   const oldImport=btn('Outros formatos N4',()=>window.vosMoves.open());
   oldImport.id='n4-select-columns';
-  menu.append(btn('Frases do histórico',()=>stopDialog('CBR',true)),oldImport,$('phrase-edit'));
+  menu.append(btn('Frases do histórico',()=>stopDialog('CBR',true)),oldImport,$('open-summary'),$('phrase-edit'));
   extras.append(el('summary','Mais'),menu);
   menu.addEventListener('click',()=>{extras.open=false;});
   document.addEventListener('click',e=>{if(!extras.contains(e.target))extras.open=false;});
   extras.onkeydown=e=>{if(e.key==='Escape'){extras.open=false;extras.firstChild.focus();e.stopPropagation();}};
   commands.append(btn('Registrar intervalo',()=>stopDialog(),'pa-primary'),
     next,extras);
-  window.vosAssistant={movementGaps,stopDialog,guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
+  window.vosAssistant={nextPending,gapDefault,gapMinutes,saveGapMinutes,movementGaps,stopDialog,guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
 })();

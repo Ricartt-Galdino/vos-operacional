@@ -245,3 +245,70 @@
 @media(max-width:620px){
  #ships-view #ship-cards .is-draft:only-child .ship-head .ship-name-input{grid-column:1/-1}
 }
+
+/* Períodos empilhados. Apenas o período em edição contém campos do VOS. */
+@media(min-width:1151px){.phrase-panel .period-strip{grid-template-columns:minmax(360px,39%) minmax(0,1fr)}}
+@media(min-width:681px) and (max-width:1150px){.phrase-panel .period-strip{grid-template-columns:1fr}}
+.period-stack{min-width:0;--tracks:64px 35px 72px 112px repeat(7,minmax(0,1fr)) 54px repeat(12,minmax(0,1fr)) 54px 66px;--matrix-min:1320px}
+.period-stack section:is(.period-active,.period-past){margin:8px 0;scroll-margin-top:110px}
+.period-stack .period-head{display:flex;align-items:center;gap:7px;background:#f0f3f6;border:1px solid #d6dfe6;border-radius:6px 6px 0 0;color:#506274;padding:4px 8px}
+.period-stack .period-active .period-head{background:color-mix(in srgb,var(--accent) 7%,white);color:#183952;border-left:4px solid var(--accent)}
+.period-stack .period-line{padding:0;border:0;background:transparent;flex:1;display:flex;align-items:center;text-align:left;color:inherit;gap:4px 15px;font:12px "Segoe UI",sans-serif}
+.period-stack .period-line strong{min-width:0}
+.period-stack .period-line b{font-size:13px}
+.period-stack .period-line span{margin-left:auto}
+.period-stack .period-line small{font-size:11px;white-space:nowrap}
+.period-stack .period-line small:before{display:none}
+.period-stack .period-line em{font:600 11px "Segoe UI",sans-serif;padding:4px 9px;border-radius:5px;color:#34536d;background:#fff}
+.period-active .period-line em{background:var(--accent);color:white}
+.period-stack button{cursor:pointer}
+.period-stack .period-fold{display:grid;place-items:center;width:25px;height:25px;font:600 16px/1 "Segoe UI",sans-serif;border-radius:5px;border:1px solid #ccd8e2;color:#264763;background:white}
+.period-stack .period-plus{font:600 12px "Segoe UI",sans-serif;color:#305473;background:#f8fafc;border:1px dashed #b5c7d8;border-radius:6px;width:100%;padding:8px}
+.period-stack :is(.period-fold,.period-plus):hover,.period-past .period-head:has(button:hover){background:#e1ecf5}
+.period-stack .period-closed>:not(:first-child){display:none!important}
+.period-closed .period-head{border-radius:6px}
+.period-preview{overflow:auto;border:1px solid #d7e1e8;border-top:0;border-radius:0 0 6px 6px;scrollbar-width:thin}
+.period-matrix{display:grid;grid-template-columns:var(--tracks);min-width:var(--matrix-min);font:11px/1.2 "Segoe UI",sans-serif;color:#475c6e;font-variant-numeric:tabular-nums;text-align:center}
+.period-matrix .period-hour{grid-column:1/-1;display:grid;grid-template-columns:var(--tracks);background:#fafbfd;border:0;padding:0;font:inherit;color:inherit}
+.period-matrix .period-hour:nth-child(even){background:#f3f5f7}
+.period-matrix :is(span,b,strong){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid #e0e5eb;border-bottom:1px solid #e0e5eb;padding:5px 1px}
+.period-matrix b,.period-matrix strong{background:#e9eef2;font-weight:600}
+.period-matrix .period-req{grid-row:2/8;grid-column:2;writing-mode:vertical-rl;transform:rotate(180deg);z-index:1;border:none;font:600 10px "Segoe UI",sans-serif;color:#546779;background:#e6ebef}
+.period-matrix .period-hour:is(:hover,:focus-visible),.period-matrix .period-req:hover{background:#e0ebf6;color:#163e60}
+.period-hour span:first-child,.period-matrix>b:first-child{position:sticky;left:0;background:#eaf0f5;font-weight:600;z-index:2}
+.period-stack .sheet-scroll{border-radius:0 0 6px 6px}
+@media(min-width:1200px) and (max-width:1630px){
+ .period-stack{--tracks:58px 32px 63px 94px repeat(7,minmax(0,1fr)) 40px repeat(12,minmax(0,1fr)) 46px 0;--matrix-min:1060px}
+ .period-matrix :is(span,b,strong):last-child{padding:0;border:0}
+}
+@media(max-width:880px){.period-stack .period-line span{display:none}.period-stack .period-line em{margin-left:auto}.period-stack .period-line{gap:4px 8px}}
+
+
+.period-stack .period-head .period-line{padding:0;min-height:26px}
+.period-stack .period-fold{padding:0}
+.period-head .period-jump,.sheet-remarks .period-jump{font:600 11px "Segoe UI",sans-serif;cursor:pointer;background:transparent;color:inherit;border:1px solid #91a8b977;border-radius:5px;padding:4px 7px}
+.sheet-remarks .period-jump{margin:0 auto 0 6px;color:white}
+.period-jump:hover{text-decoration:underline}
+.period-jump[hidden]{display:none!important}
+@media(max-width:580px){.period-stack .period-line small,.period-stack .period-line em{display:none}.period-stack .period-line time{font-size:10px}.sheet-remarks{flex-wrap:wrap}}
+
+
+.period-stack .period-head{flex-wrap:wrap}
+.period-stack .period-head .period-delete{display:grid;place-items:center;width:28px;height:26px;border:0;border-radius:5px;color:#65788a;background:transparent;padding:0}
+.period-stack .period-delete:hover,.period-stack .period-delete:focus-visible{background:#fee8e6;color:#a22724}
+.period-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:7px;flex:1 0 100%;font:12px "Segoe UI",sans-serif;background:#fff6f4;color:#82281e;padding:8px 10px;border:1px solid #f4c6bf;border-radius:5px}
+.period-confirm span{flex:1 1 270px}
+.period-confirm button{font:600 12px "Segoe UI",sans-serif;color:#364c62;border:1px solid #d5dee6;background:white;border-radius:5px;padding:6px 10px}
+.period-confirm button.period-erase{color:white;background:#b62e2b;border-color:#b62e2b}
+@media(max-width:600px){.period-head .period-line{min-width:140px}}
+
+
+
+
+.gang-hours [hidden]{display:none!important}
+.gang-hours .gang-options[open],.gang-options>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gang-options summary{cursor:pointer;color:#315a78;padding:5px 0}
+.gang-hours:has(.gang-options:not([open])) input[type=datetime-local]:valid:not(:focus){cursor:text}
+
+/* Períodos: o cabeçalho das colunas só aparece quando há horas abertas. */
+.scale-table:not(:has(.scale-group>div:not(.book-period):not([hidden])))>.scale-label{display:none}

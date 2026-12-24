@@ -9,18 +9,30 @@
   <link rel="stylesheet" href="sheet.css">
   <link rel="stylesheet" href="statement.css">
   <link rel="stylesheet" href="painel.css">
+  <link rel="stylesheet" href="excel-link.css">
+  <link rel="stylesheet" href="safety.css">
+  <link rel="stylesheet" href="now.css">
+  <link rel="stylesheet" href="motion.css">
 </head>
 <body>
   <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
   <div id="accent-strip" aria-hidden="true"></div>
   <aside id="main-sidebar">
     <nav aria-label="Navegação principal">
+      <button class="nav-item" id="nav-now" type="button" aria-controls="now-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg>Painel do turno
+      </button>
       <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
         <span class="nav-icon nav-icon-ship" aria-hidden="true"></span>Navios
       </button>
-      <button class="nav-item" id="nav-summary"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10"/></svg>Resumo</button>
       <button class="nav-item" id="nav-phrases" type="button">
-        <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Preenchimento
+        <span class="nav-icon nav-icon-list" aria-hidden="true"></span>Lançamentos
+      </button>
+      <!-- Resumo fica na aba RESUMO de cada navio; botão mantido oculto para os scripts. -->
+      <button hidden style="display:none" class="nav-item" id="nav-summary" type="button" tabindex="-1"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10"/></svg>Resumo</button>
+      <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
+        <span class="analysis-link">Conferência</span><small id="analysis-count" hidden></small>
       </button>
       <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 1 3 11h6l-1 8 9-11h-7z"/></svg>Importar N4
@@ -29,13 +41,9 @@
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
       </button>
       <button class="nav-item" id="nav-export" type="button" aria-haspopup="dialog">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Exportar Excel
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Gerar VOS
       </button>
       <details id="other-tools"><summary>Configurações</summary>
-      <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3v14h14M7 13V9m4 4V4m4 9V7"/></svg>
-        <span class="analysis-link">Análise operacional</span><small id="analysis-count" hidden></small>
-      </button>
       <button hidden style="display:none" class="nav-item" id="nav-learning" type="button" aria-controls="learning-view">
         <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4q4-2 8 1 4-3 8-1v12q-4-2-8 1-4-3-8-1zM10 5v12"/></svg>Aprendizado
       </button>
@@ -53,9 +61,10 @@
   <button id="nav-backdrop" hidden aria-label="Fechar menu"></button>
   <main>
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
+    <section id="now-view" aria-label="Painel do turno" hidden></section>
     <section id="automatic-view" aria-label="Preencher automático" hidden></section>
     <section id="overview-view" aria-label="Visão geral" hidden></section>
-    <section id="analysis-view" aria-label="Análise operacional" hidden></section>
+    <section id="analysis-view" aria-label="Conferência" hidden></section>
     <section id="learning-view" aria-labelledby="lr-title" hidden>
       <div class="lr-top">
         <div><small class="lr-kicker">HISTÓRICO VOS</small><h1 id="lr-title">Aprendizado</h1>
@@ -102,6 +111,7 @@
     </section>
     <footer><span>VOS · Relatório operacional</span></footer>
   </main>
+  <script src="safety.js"></script>
   <script src="excel-row.js"></script>
   <script src="phrases.js"></script>
   <script src="navigation.js"></script><script src="auto-vos.js"></script>
@@ -122,7 +132,12 @@
   <script src="periods.js"></script>
   <script src="export-vos.js"></script>
   <script src="painel.js"></script>
+  <script src="excel-sync.js"></script>
+  <script src="excel-link.js"></script>
   <script src="jbs.js"></script>
+  <script src="now.js"></script>
+  <script src="shortcuts.js"></script>
+  <script src="motion.js"></script>
 </body>
 </html>
 

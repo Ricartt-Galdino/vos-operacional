@@ -246,7 +246,16 @@
     }
     return {groups,blocked:storageError||groups.some(g=>g.pending.length),storageError};
   }
-  window.vosLaunch={suggest,copied,imported,checklist};
+  function written(rows){
+    const changes=[];
+    for(const row of rows)for(const part of parts){
+      const done=fingerprint(part,payload(row,part));
+      changes.push({key:row.key,part,value:done?{done}:null});
+    }
+    if(changes.length)save(changes);
+    refreshTracking();
+  }
+  window.vosLaunch={suggest,copied,imported,written,checklist};
 
   let selected='',selectedGang=1,returning=false;
   const back=button('av-quiet','← Voltar à visão geral',()=>$('nav-overview').click());
@@ -279,7 +288,7 @@
     if(!active.some(r=>r.gang===selectedGang))selectedGang=active[0].gang;
     const title=row('ov-title',el('small','','VISÃO GERAL'),el('h1','',ship.name),
       el('span','',[ship.berth?'Berço '+ship.berth:'',engine.dateLabel(time),'Hora '+now].filter(Boolean).join(' · ')));
-    const tools=button('ov-action','Análise operacional'+(full.pending.length?' ('+full.pending.length+')':''),()=>$('nav-analysis').click());
+    const tools=button('ov-action','Conferência'+(full.pending.length?' ('+full.pending.length+')':''),()=>$('nav-analysis').click());
     const head=row('ov-between',title,tools);
     const slots=row('ov-slots');
     for(let i=0;i<6;i++){

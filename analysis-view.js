@@ -215,46 +215,13 @@
       };
     });
   }
-  function extraForm(){
-    const ctx=window.getGangPhraseContext();if(!ctx)return;
-    const r={...ctx,...schedule()},key=engine.keyOf(r),p=engine.prefs(ctx.id),extra=p.extra?.[key]||{};
-    r.time=engine.stamp(r);
-    openForm('Bays e intervalos',ctx.name+' · '+keyName(r)+' · '+eq(ctx.equipment),'Salvar nesta hora',body=>{
-      body.append(heading('Bays trabalhadas','Opcional. Inclua as bays de carga e descarga desta hora. As frases HCT, HLT e GBM também informam a posição.'));
-      const bays=input(extra.bays?.join(', '),'Ex. 18, 30');bays.id='av-bays';body.append(field('Bays',bays));
-      body.append(heading('Intervalos de parada','Use 0 para o início e 60 para o fim. Ajustes aqui entram só na análise. Para distribuir minutos e frases entre horas ou ternos, use Registrar intervalo no preenchimento.'));
-      const rows=tag('div','av-intervals');body.append(rows);
-      function add(item={}){
-        const line=tag('div','av-interval');
-        const code=select(timeCodes.map(c=>[c,desc(c)]),item.code||'CMO');
-        const start=input(item.start??'','0','number'),end=input(item.end??'','60','number');
-        start.max=59;end.max=60;end.min=1;start.required=end.required=true;
-        const del=button('×','av-close',()=>line.remove());del.setAttribute('aria-label','Remover intervalo');
-        line.append(field('Parada',code),field('Início',start),field('Fim',end),del);
-        rows.append(line);
-      }
-      for(const item of extra.intervals||[])add(item);
-      body.append(button('+ Intervalo','av-quiet',()=>add()));
-      return ()=>{
-        const next={...p,extra:{...p.extra}},entry={bays:listBays(bays.value),intervals:[]};
-        for(const line of rows.children){
-          const [start,end]=[...line.querySelectorAll('input')].map(el=>+el.value);
-          if(start>=end)throw Error('O fim precisa ser posterior ao início.');
-          entry.intervals.push({code:line.querySelector('select').value,start,end});
-        }
-        if(entry.bays.length||entry.intervals.length)next.extra[key]=entry;else delete next.extra[key];
-        return {id:ctx.id,next};
-      };
-    });
-  }
-  const extraButton=button('Bays e intervalos','av-quiet',extraForm);extraButton.id='av-extra';
   const back=button('← Voltar à análise','av-quiet',()=>{
     if(returning&&engine.shiftKey(returning)!==engine.shiftKey(schedule()))
       records.switchHour(returning.date,returning.shift,returning.hour);
     window.showVosView('analysis');window.scrollTo({top:0});
   });
   back.hidden=true;
-  $('hourly-save').before(extraButton,back);
+  $('hourly-save').before(back);back.id='av-back';
   function openRow(ship,r,issue){
     returning=schedule();
     records.open(ship,r,issue?.field,issue?.code);
@@ -298,7 +265,7 @@
     const end=engine.stamp({...schedule(),hour:5});
     page.replaceChildren();
     const title=tag('div','av-title');
-    title.append(tag('div','av-kicker','ANÁLISE OPERACIONAL'),tag('h1','',ship.name),
+    title.append(tag('div','av-kicker','CONFERÊNCIA'),tag('h1','',ship.name),
       tag('small','',[ship.berth?'Berço '+ship.berth:'',engine.dateLabel(end-5*3600000),'Escala '+hourLabels()[0][1].slice(0,2)+'–'+hourLabels()[5][1].slice(-2)].filter(Boolean).join(' · ')));
     const actions=tag('div','av-actions');
     actions.append(button('Critérios','av-quiet',()=>settings(ship)),button(final?'Voltar à escala':'Conferência final','av-primary',()=>{
@@ -392,7 +359,33 @@
         tab.setAttribute('aria-pressed',String(filter===id));tabs.append(tab);
         if(filter!==id)continue;
         if(!visible.length)list.append(tag('div','av-empty',filter==='all'&&!gangFilter?model.records.some(r=>r.data&&(r.current||final))?'Nenhuma pendência encontrada nos registros.':'Sem registros nesta escala.':'Nenhum item neste filtro.'));
+        // O mesmo aviso em várias horas (ex.: operador faltando) vira um cartão só,
+        // com as horas como atalhos e uma ação para conferir todas de uma vez.
+        const groups=new Map();
+        for(const issue of visible){const k=[issue.checked,issue.level,issue.rule,issue.message].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(issue);}
+        const drawn=new Set();
         for(const issue of visible){
+          const same=groups.get([issue.checked,issue.level,issue.rule,issue.message].join('|'));
+          if(same.length>=3){
+            if(drawn.has(same))continue;drawn.add(same);
+            const line=tag('div','av-item av-group av-'+(issue.checked?'ok':issue.level));line.dataset.rule=issue.rule;
+            const copy=tag('div','av-copy'),info=tag('div','av-location');
+            info.append(tag('b','',issue.checked?'Conferido':issue.level==='error'?'Corrigir':'Conferir'),tag('span','',same.length+' horas'));
+            const hours=tag('div','av-hours');
+            for(const item of same){
+              const chip=button(item.r.gang+'° · '+engine.dateLabel(item.r.time).slice(0,5)+' '+engine.label(item.r.time),'av-hour',()=>openRow(ship,item.r,item));
+              chip.title=keyName(item.r)+' · '+eq(item.r.equipment);hours.append(chip);
+            }
+            copy.append(info,tag('div','',issue.message),hours);
+            const buttons=tag('div','av-actions');
+            if(issue.level==='warn')buttons.append(button(issue.checked?'Reabrir todas':'Conferir todas','av-dismiss',()=>{
+              const checked={...options.checked};
+              for(const item of same){if(issue.checked)delete checked[item.id];else checked[item.id]=true;}
+              saveReview({...options,checked});
+            }));
+            buttons.append(button(issue.level==='error'?'Corrigir a primeira →':'Abrir a primeira →','av-open',()=>openRow(ship,same[0].r,same[0])));
+            line.append(copy,buttons);list.append(line);continue;
+          }
           const r=issue.r,line=tag('div','av-item av-'+(issue.checked?'ok':issue.level));
           line.dataset.rule=issue.rule;
           const copy=tag('div','av-copy');
@@ -416,13 +409,9 @@
     clearTimeout(debounce);
     const ctx=window.getGangPhraseContext(),ships=engine.fleet();
     const ship=shipById(!$('overview-view').hidden?picker.value:page.hidden?ctx?.id:selectedId)||shipById(picker.value)||ships[0];
-    if(ctx){
-      const extra=engine.prefs(ctx.id).extra?.[engine.keyOf({...ctx,...schedule()})];
-      extraButton.textContent=extra?'Bays e intervalos · Editar':'Bays e intervalos';
-    }
     if(!ship){
       badge.hidden=true;
-      if(!page.hidden)page.replaceChildren(heading('Análise operacional','Cadastre um navio para conferir a operação.'),button('Ir para Navios','av-primary',()=>$('nav-ships').click()));
+      if(!page.hidden)page.replaceChildren(heading('Conferência','Cadastre um navio para conferir a operação.'),button('Ir para Navios','av-primary',()=>$('nav-ships').click()));
       return;
     }
     const model=engine.analyze(ship,schedule(),final&&!page.hidden);

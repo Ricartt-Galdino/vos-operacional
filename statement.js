@@ -95,13 +95,13 @@
       }
       return false;
     };
-    const first=H.read(r).first??adj.first;
+    const first=H.times?H.times(r,adj).first:H.read(r).first??adj.first;
     const lead=adj.change==='ENTROU'?adj.changeMinute:first>=time&&first<time+hour?Math.round((first-time)/60000):0;
     const before=Math.min(adj.outside,lead||0);
     return (occupied(-1)?0:before)+(occupied(1)||adj.second?0:adj.outside-before);
   }
   function setNavigation(summaryOpen){
-    for(const [id,on] of [['nav-summary',summaryOpen],['nav-phrases',!summaryOpen]]){
+    for(const [id,on] of [['nav-summary',summaryOpen],['nav-phrases',true]]){
       const n=document.getElementById(id);n.classList.toggle('active',on);
       if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
     }
@@ -250,11 +250,11 @@
     for(const gang of new Set([...groups.keys()].map(k=>+k.split('/')[0]))){
       const list=records.filter(p=>p.gang===gang&&requested(p,true,ship));
       if(!list.length)continue;
-      const saved=H.read(list[0]),first=Object.hasOwn(saved,'first')?saved.first:list[0].mph.first;
-      const last=Object.hasOwn(saved,'last')?saved.last:list.at(-1).mph.last;
+      const {first,last}=H.times(list[0],{first:list[0].mph.first,last:list.at(-1).mph.last});
       const containers=list.filter(p=>p.row.values.LOAD||p.row.values.DISCH);
       const a=containers[0],b=containers.at(-1);
-      if(!first||!last)completion.push([list[0],'Falta '+[!first?'FIRST CNTR':'',!last?'LAST CNTR':''].filter(Boolean).join(' e ')]);
+      const missingLast=vos.C15&&!last;
+      if(!first||missingLast)completion.push([list[0],'Falta '+[!first?'FIRST CNTR':'',missingLast?'LAST CNTR':''].filter(Boolean).join(' e ')]);
       if(first&&a&&(first<a.time||first>=a.time+hour))issues.push([a,'FIRST CNTR fora da primeira hora com contêiner']);
       if(last&&b&&(last<=b.time||last>b.time+hour))issues.push([b,'LAST CNTR fora da última hora com contêiner']);
     }
@@ -427,7 +427,7 @@
     if(!summary.isConnected){
       const strip=panel.querySelector('.period-strip');
       strip.querySelector('.mph-panel').before(summary);H.bar.after(warning);
-      H.bar.append(fill,swap);
+      // "Repetir DRIVER" e "Troca de guindaste" saíram da barra do terno.
     }
     for(const tab of tabs.querySelectorAll('button[data-gang]')){
       const gang=Number(tab.dataset.gang);
@@ -444,7 +444,7 @@
       warning.hidden=false;warning.replaceChildren(el('span','Fora dos 16 períodos do Excel.'),btn('Ajustar início',periods));
     }
     const name=H.driverAt(r);
-    fill.disabled=!name;
+    fill.disabled=!name; // botão fora da tela; mantido para não quebrar referências
     fill.title=name?'Repetir '+name+' de '+A.label(A.stamp(r))+' até o fim da escala ou a próxima troca':'Escolha o operador da hora';
     const moves={cntrs:0,total:0,weighted:0,work:0,gross:0,net:0};
     for(const p of points){

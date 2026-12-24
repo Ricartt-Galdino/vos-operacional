@@ -2,12 +2,11 @@
   'use strict';
   const {el}=window.vosAssistant,E=window.vosExcel,R=window.vosRecords;
   const schedule=document.querySelector('.phrase-schedule');
-  const top=el('div','','period-tools'),list=el('div','','period-list');
+  const list=el('div','','period-list');
   list.setAttribute('role','group');
   list.setAttribute('aria-label','Períodos do terno');
-  const total=el('strong'),add=el('button','+ Adicionar período'),notice=el('span');
-  add.type='button';notice.setAttribute('role','status');
-  top.append(notice,add);
+  const total=el('strong'),notice=el('span');
+  notice.setAttribute('role','status');
   total.className='period-aggregate';
   document.querySelector('.occurrence-summary').before(total);
   const pad=n=>String(n%24).padStart(2,'0');
@@ -29,7 +28,7 @@
   const amount=s=>'Carga '+s.load+' · Descarga '+s.disch+' · Paradas '+E.format(s.delay);
   let cache;
   function previous(ctx,time,key){
-    const sources=[key,'vos-hourly-phrases-v1','vos-valores-excel-v1','vos-n4-moves-v1','vos-calculation-basis-v1','vos-minutos-v1','vos-equipment-timeline-v1','vos-auto-ships-v1'];
+    const sources=[key,'vos-hourly-phrases-v1','vos-valores-excel-v1','vos-n4-moves-v1','vos-calculation-basis-v1','vos-minutos-v1','vos-equipment-timeline-v1','vos-auto-ships-v1','vos-gang-hours-v1:'+JSON.stringify([ctx.id,ctx.gang])];
     const raw=sources.map(k=>localStorage.getItem(k));
     if(cache?.key===key&&cache.time===time&&raw.every((v,i)=>v===cache.raw[i]))return cache;
     const others=[],ship=window.vosAssistant.ship();
@@ -65,19 +64,198 @@
     }
     cache={key,time,raw,items,others};return cache;
   }
-  function open(t){
+  const before=el('div'),after=el('div'),live=el('section','','period-active'),title=el('div');
+  const back=el('button','↑ Voltar à grade','period-jump');
+  back.type='button';
+  back.onclick=()=>{
+    if(live.classList.contains('period-closed'))live.querySelector('.period-fold').click();
+    live.scrollIntoView?.({block:'center'});
+    document.querySelector('#phrase-hours [aria-pressed=true]')?.focus({preventScroll:true});
+  };
+  const footer=el('button','','period-plus'),collapsed=new Set(),remember=new Map();
+  footer.type='button';
+  let signature='',last='',editing='';
+  function open(t,index,field){
     const p=period(t);
-    R.switchHour(p.date,p.shift,0);
-    top.scrollIntoView?.({block:'nearest'});
+    R.switchHour(p.date,p.shift,index??remember.get(editing+'@'+t)??0);
+    live.scrollIntoView?.({block:'nearest'});
+    if(!field)return;
+    const hour=window.getVosSchedule().hour;
+    const control=field==='REQ'?live.querySelector('.req-select'):live.querySelector('.sheet-value[data-row="'+hour+'"][data-field="'+field+'"] select');
+    if(control){control.focus();try{control.showPicker?.();}catch{}}
+    else if(field==='CHANGE')window.vosStatement.change();
+    else window.vosPeriodSheet.select(hour,field);
   }
-  let signature='';
+  function preview(t,slot,states,req){
+    const frame=el('div','','period-preview'),grid=el('div','','period-matrix');
+    const {lines,summary}=window.vosPeriodSheet.sheetData(states,slot,req);
+    const fields=Array.from(live.querySelectorAll('.sheet-label'),n=>n.dataset.field);
+    const number=k=>['LOAD','DISCH','HCM','GBM','HLL'].includes(k);
+    const fmt=(k,v)=>v==null?'':number(k)?v:E.format(v);
+    for(const k of fields)grid.append(el('b',k));
+    states.forEach((r,hour)=>{
+      const {adjust,qty,gut}=lines[hour],row=el('button','','period-hour');
+      row.type='button';row.style.gridRow=String(hour+2);
+      const hh=pad(slot.shift+hour)+'×'+pad(slot.shift+hour+1);
+      row.setAttribute('aria-label','Editar '+hh+' · '+label(slot));
+      const text={HORA:hh,REQ:'',CRANE:r.equipment?.replace(/(\d+)$/,' $1')||'—',DRIVER:window.gangHours.driverAt({...slot,hour})||'—',
+        CHANGE:adjust.change||'',GUT:gut?E.format(gut):'',TOTAL:r.hasData?E.format(qty):''};
+      for(const k of fields){
+        const missing=r.invalid.includes(k)||r.missingTimes.includes(k);
+        const cell=el('span',text[k]??(missing?'!':fmt(k,r.values[k]??r.minutes[k])));
+        cell.dataset.col=k;cell.title=hh+' · '+(E.descriptions[k]||k)+' · '+cell.textContent;
+        row.append(cell);
+      }
+      row.onclick=e=>open(t,hour,e.target.dataset.col||'HORA');
+      grid.append(row);
+    });
+    const request=el('button',req?'REQUESTED':'NOT REQUESTED','period-req');
+    request.type='button';request.onclick=()=>open(t,0,'REQ');grid.append(request);
+    const sum=el('strong','Total da escala');sum.style.gridColumn='1 / 5';grid.append(sum);
+    for(const k of fields.slice(4))grid.append(el('strong',req?fmt(k,summary[k])||'—':'—'));
+    frame.append(grid);
+    return frame;
+  }
+  const hourMs=3600000;
+  function removal(ctx,t){
+    const ship=window.vosAssistant.ship(),p=period(t),group=JSON.stringify([ctx.id,ctx.gang]);
+    const requestKey=ctx.gang+'/'+p.date+'/'+p.shift;
+    const stores=new Map();
+    function get(key){
+      const raw=localStorage.getItem(key),value=JSON.parse(raw||'{}');
+      stores.set(key,{raw,value,original:JSON.stringify(value)});
+      return value;
+    }
+    const slots=get(storage+group),texts=get('vos-hourly-phrases-v1'),values=get('vos-valores-excel-v1');
+    const bases=get('vos-calculation-basis-v1'),events=get('vos-n4-moves-v1'),tracking=get('vos-lancamentos-v1');
+    const times=get('vos-equipment-timeline-v1'),gang=get('vos-gang-hours-v1:'+group);
+    const analysis=get('vos-analysis-v1')[ctx.id],windows=analysis?.windows?.[p.date+'@'+p.shift];
+    const requests={...ship.vos?.requests},hasRequest=Object.hasOwn(requests,requestKey);
+    let filled=!!requests[requestKey]||!!windows?.[ctx.gang];
+    delete requests[requestKey];
+    if(windows)delete windows[ctx.gang];
+    delete slots[t];
+    for(let hour=0;hour<6;hour++){
+      const key=window.vosAnalysis.keyOf({...ctx,...p,hour});
+      if(texts[key]?.trim()||Object.keys(values[key]||{}).length||events[key]?.length||
+        bases[key]?.imported||Object.keys(bases[key]?.mph||{}).length||tracking[key]||
+        gang.cells?.[key]||gang.drivers?.[key]||analysis?.extra?.[key])filled=true;
+      for(const obj of [texts,values,bases,events,tracking,gang.cells,gang.drivers,analysis?.extra])if(obj)delete obj[key];
+    }
+    const end=t+6*hourMs,timeline=times[group];
+    if(timeline?.changes){
+      const inside=timeline.changes.filter(c=>c.time>=t&&c.time<end);
+      if(inside.length){
+        if(inside.some(c=>!c.carry))filled=true;
+        timeline.changes=timeline.changes.filter(c=>c.time<t||c.time>=end);
+        // Preserve the equipment inherited by later hours.
+        if(!timeline.changes.some(c=>c.time===end)){
+          const lastChange=inside.sort((a,b)=>a.time-b.time).at(-1);
+          timeline.changes.push({time:end,equipment:lastChange.equipment,carry:true});
+          timeline.changes.sort((a,b)=>a.time-b.time);
+        }
+      }
+    }
+    const fleetVersion=localStorage.getItem('vos-auto-ships-v1');
+    function commit(){
+      if(fleetVersion!==localStorage.getItem('vos-auto-ships-v1')||[...stores].some(([k,v])=>localStorage.getItem(k)!==v.raw))
+        throw Error('Os dados mudaram. Confira o período novamente.');
+      const written=[];
+      try{
+        for(const [k,v] of stores){
+          const next=JSON.stringify(v.value);
+          if(next===v.original)continue;
+          localStorage.setItem(k,next);written.push(k);
+        }
+        if(hasRequest&&!window.updateVosShip(ctx.id,{vos:{...ship.vos,requests}}))throw Error();
+      }catch{
+        for(const k of written.reverse())localStorage.setItem(k,stores.get(k).raw);
+        throw Error('Não foi possível excluir. Confira o armazenamento e tente novamente.');
+      }
+      E.applyImport(values,bases,times);R.applyImport(texts);window.vosAnalysis.reloadSettings();
+      window.dispatchEvent(new StorageEvent('storage',{key:'vos-lancamentos-v1'}));
+    }
+    return {filled,commit};
+  }
+  let visibleTimes=[],asking;
+  function requestRemoval(t,name,bar){
+    asking?.remove();
+    const ctx=window.getGangPhraseContext(),now=stamp(window.getVosSchedule()),id=editing+'@'+t;
+    const P=window.vosAssistant;
+    let plan;
+    try{plan=removal(ctx,t);}catch{P.notify('Não foi possível verificar os registros deste período.');return;}
+    const remaining=visibleTimes.filter(v=>v!==t);
+    const remove=()=>{
+      asking?.remove();
+      try{plan.commit();}catch(e){P.notify(e.message);return;}
+      collapsed.delete(id);remember.delete(id);cache=null;signature='';
+      if(now===t){
+        const dest=remaining.filter(v=>v<t).at(-1)??remaining[0]??t;
+        open(dest);
+      }else{
+        const s=window.getVosSchedule();R.switchHour(s.date,s.shift,s.hour);
+      }
+      window.dispatchEvent(new Event('vos-records-synced'));
+      P.refresh();
+      P.notify(remaining.length?name+' excluído · '+ctx.gang+'º terno':'Período limpo. A grade vazia fica disponível para começar.');
+    };
+    if(!plan.filled)return remove();
+    asking=el('div','','period-confirm');
+    asking.setAttribute('role','alert');
+    const cancel=P.btn('Cancelar',()=>{asking.remove();bar.querySelector('.period-delete').focus();});
+    asking.append(el('span','Excluir '+name+' de '+P.ship().name+' · '+ctx.gang+'º terno · '+label(period(t))+'? Os registros dessas 6 horas serão apagados.'),
+      cancel,P.btn('Excluir período',remove,'period-erase'));
+    bar.append(asking);cancel.focus({preventScroll:true});
+    asking.onkeydown=e=>{if(e.key==='Escape')cancel.click();};
+  }
+  function header(section,t,active,stats,name){
+    const id=editing+'@'+t,p=period(t);
+    const bar=el('div','','period-head'),fold=el('button','','period-fold');
+    const line=el(active?'div':'button','','period-line');
+    if(active)line.setAttribute('aria-current','true');
+    else{line.type='button';line.onclick=()=>open(t);}
+    line.append(el('strong',name),el('b',pad(p.shift)+':00 – '+pad(p.shift+6)+':00'),
+      el('time',p.date.split('-').reverse().join('/')),el('span',amount(stats)),
+      el('small',stats.hours+'/6 h'),el('em',active?'Em edição':'Editar'));
+    fold.type='button';
+    function sync(){
+      const closed=collapsed.has(id);
+      section.classList.toggle('period-closed',closed);
+      fold.textContent=closed?'+':'−';
+      fold.title=(closed?'Expandir ':'Minimizar ')+name;
+      fold.setAttribute('aria-label',fold.title);
+      fold.setAttribute('aria-expanded',String(!closed));
+    }
+    fold.onclick=()=>{if(collapsed.has(id))collapsed.delete(id);else collapsed.add(id);sync();};
+    sync();bar.append(fold,line);
+    if(active&&!back.hidden){
+      const jump=el('button','Observações ↓','period-jump');
+      jump.type='button';
+      jump.onclick=()=>{
+        const editor=document.getElementById('phrase-result');
+        editor.focus({preventScroll:true});editor.scrollIntoView?.({block:'center'});
+      };
+      bar.append(jump);
+    }
+    const trash=window.vosAssistant.btn('',()=>requestRemoval(t,name,bar),'period-delete');
+    trash.title='Excluir '+name+' · '+label(p);
+    trash.setAttribute('aria-label',trash.title);
+    trash.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+    bar.append(trash);
+    return bar;
+  }
   function render(states){
     const ctx=window.getGangPhraseContext(),panel=document.querySelector('.phrase-panel .excel-panel');
     if(!ctx||!states||!panel)return;
-    if(!top.isConnected){
-      schedule.querySelector('.sheet-live').before(top);
+    if(!list.isConnected){
       const strip=el('div','','period-strip');
-      schedule.after(strip);strip.append(list,window.vosMph.panel);
+      schedule.after(strip);strip.append(window.vosMph.panel);
+      const scroll=panel.querySelector('.sheet-scroll'),copy=panel.querySelector('.sheet-copy-bar');
+      (copy||scroll).before(list);
+      list.className='period-stack';
+      list.append(before,live,after,footer,notice);
+      document.querySelector('.sheet-remarks strong').after(back);
+      live.append(title);if(copy)live.append(copy);live.append(scroll);
       strip.after(window.gangHours.bar);
     }
     const key=storage+JSON.stringify([ctx.id,ctx.gang]),now=stamp(window.getVosSchedule());
@@ -87,45 +265,38 @@
     window.gangHours.render(ctx);
     window.vosMph.render(ctx,times,items,now,history.others.map(p=>({...p,adjust:window.gangHours.adjust(p.key)})));
     const ship=window.vosAssistant.ship();
-    const sig=JSON.stringify([key,now,ship?.vos?.requests,ship?.vos?.start,times.map(t=>{
+    visibleTimes=times;
+    back.hidden=times.length<2;
+    editing=key;
+    remember.set(key+'@'+now,window.getVosSchedule().hour);
+    if(last!==key+'@'+now){last=key+'@'+now;collapsed.delete(last);}
+    const sig=JSON.stringify([key,now,history.raw.at(-1),[...history.items],ship?.vos?.requests,ship?.vos?.start,times.map(t=>{
       const {load,disch,delay,hours}=items.get(t);
       return [t,load,disch,delay,hours];
     })]);
     if(sig===signature)return;
     signature=sig;
     const all={load:0,disch:0,delay:0};
-    const changed=list.dataset.period!==String(now);
-    list.dataset.period=now;
-    const offset=list.scrollLeft;
-    list.replaceChildren();notice.textContent='';
-    times.forEach((t,i)=>{
-      const stats=items.get(t);
-      const req=window.vosStatement.requested({...ctx,...period(t)},!!stats.hours,ship);
+    const offsets=new Map([...list.querySelectorAll('.period-preview')].map(e=>[e.dataset.time,e.scrollLeft]));
+    before.replaceChildren();after.replaceChildren();notice.textContent='';
+    times.forEach(t=>{
+      const stats=items.get(t),slot={...ctx,...period(t)};
+      const req=window.vosStatement.requested(slot,!!stats.hours,ship);
       if(req)for(const k in all)all[k]+=stats[k];
-      const current=t===now;
-      const row=el(current?'div':'button','','period-line');
-      const p=period(t),date=p.date.split('-').reverse().join('/');
-      const range=pad(p.shift)+':00 – '+pad(p.shift+6)+':00';
-      const progress=el('small',stats.hours+'/6 h');
-      progress.style.setProperty('--filled',stats.hours/6*100+'%');
       const num=1+(t-(ship?.vos?.start??times[0]))/21600000;
-      row.append(el('strong',num>0&&num<=16?num+'º período':'Fora do VOS'),el('time',date),el('b',range),progress,el('span',amount(stats)));
-      row.classList.toggle('no-request',!req);
-      row.title=label(p)+' · '+amount(stats);
-      if(current)row.setAttribute('aria-current','true');
-      else{row.type='button';row.onclick=()=>open(t);}
-      list.append(row);
+      const name=num>0&&num<=16?num+'º período':'Fora do VOS';
+      if(t===now){title.replaceChildren(header(live,t,true,stats,name));return;}
+      const section=el('section','','period-past');
+      section.append(header(section,t,false,stats,name),preview(t,slot,stats.mph,req));
+      (t<now?before:after).append(section);
+      const frame=section.lastChild;frame.dataset.time=t;
+      frame.scrollLeft=offsets.get(String(t))||0;
     });
-    list.scrollLeft=offset;
-    if(changed){
-      const selected=list.querySelector('[aria-current]');
-      const diff=selected.getBoundingClientRect().left-list.getBoundingClientRect().left;
-      if(diff<0||diff+selected.offsetWidth>list.clientWidth)list.scrollLeft+=diff;
-    }
     total.textContent='Total do '+ctx.gang+'º terno · '+amount(all);
     const next=times.at(-1)+6*3600000;
-    add.title='Adicionar '+label(period(next));
-    add.onclick=()=>{
+    footer.title='Adicionar '+label(period(next));
+    footer.textContent='+ Adicionar período · '+label(period(next));
+    footer.onclick=()=>{
       const saved=read(key);
       saved[now]=true;saved[next]=true;
       try{localStorage.setItem(key,JSON.stringify(saved));}
@@ -133,5 +304,16 @@
       open(next);
     };
   }
-  window.addEventListener('vos-progress-updated',e=>render(e.detail?.states));
+  // O gráfico de MPH e o histórico de períodos são redesenhados logo depois de a
+  // tela mostrar a nova linha, para o clique responder na hora. Cliques seguidos
+  // desenham só o último estado. A primeira montagem continua imediata.
+  const deferPaint=typeof requestAnimationFrame==='function'&&!/jsdom/i.test(navigator.userAgent||'');
+  let pendingStates=null,frame=0;
+  function queueRender(states){
+    if(!deferPaint||!list.isConnected||document.hidden){render(states);return;}
+    pendingStates=states;
+    if(frame)return;
+    frame=requestAnimationFrame(()=>setTimeout(()=>{frame=0;const next=pendingStates;pendingStates=null;render(next);},0));
+  }
+  window.addEventListener('vos-progress-updated',e=>queueRender(e.detail?.states));
 })();
