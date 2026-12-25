@@ -10,6 +10,9 @@
   const status=box.querySelector('small'),options=box.querySelector('.jbs-options'),refresh=box.querySelector('button');
   let items=[],target,stamp=0;
   const cacheKey='vos-jbs-v1';
+  // Consulta online pelo Cloudflare Worker (pasta cloudflare-worker). Vazio = só tabela colada no site online.
+  const WORKER='https://vos-praticagem.rgo94.workers.dev';
+  const online=location.hostname.endsWith('.github.io');
   function parse(rows){
     const arrivals=[],lengths=new Map();
     let recognized=false,completed=false;
@@ -83,14 +86,18 @@
     if(refresh.disabled)return;
     refresh.disabled=true;status.textContent='Consultando a Praticagem…';
     try{
-      const url=location.protocol==='file:'?'http://127.0.0.1:4173/jbs':'./jbs';
-      const response=await fetch(url,{signal:AbortSignal.timeout(21000)});
-      if(!response.ok)throw Error();
+      // Online usa o Worker. No PC, tenta o servidor local e, se estiver fechado, o Worker.
+      const urls=online?[WORKER+'/jbs']:[location.protocol==='file:'?'http://127.0.0.1:4173/jbs':'./jbs',...(WORKER?[WORKER+'/jbs']:[])];
+      let response;
+      for(const url of urls){
+        try{response=await fetch(url,{signal:AbortSignal.timeout(21000)});if(response.ok)break;}catch{response=null;}
+      }
+      if(!response?.ok)throw Error();
       const data=await response.json();
       const template=document.createElement('template');template.innerHTML=data.html;
       accept([...template.content.querySelectorAll('tr')].map(r=>[...r.cells].map(c=>c.textContent)),data.time,'Consulta');
     }catch{
-      draw();status.textContent=current()?'Sem atualização · última consulta às '+clock():'Sem conexão. Abra o VOS com Praticagem ou cole a tabela.';
+      draw();status.textContent=current()?'Sem atualização · última consulta às '+clock():(online?'Praticagem indisponível. Tente Atualizar ou cole a tabela.':'Sem conexão. Abra o VOS com Praticagem ou cole a tabela.');
     }finally{refresh.disabled=false;}
   }
   function paste(){
@@ -102,7 +109,7 @@
   refresh.onclick=load;
   try{const saved=JSON.parse(localStorage.getItem(cacheKey));if(Array.isArray(saved?.items)){items=saved.items;stamp=saved.stamp;}}catch{}
   draw();
-  if(location.hostname.endsWith('.github.io')){
+  if(online&&!WORKER){
     refresh.hidden=true;
     status.textContent=current()?'Tabela colada às '+clock():'Cole a tabela da Praticagem para ver as sugestões.';
     box.querySelector('details').open=!current();
