@@ -141,7 +141,8 @@
       const id=signature([r.key,rule,code,field,message,signatureOf(refs),settingsSignature]);
       if(seen.has(id))return;
       seen.add(id);
-      issues.push({id,r,level,rule,message,code,field,refs,line,checked:Boolean(options.checked?.[id])});
+      const issue={id,r,level,rule,message,code,field,refs,line,checked:Boolean(options.checked?.[id])};
+      issues.push(issue);return issue;
     }
     function inspect(r){
       const {row,total,lines,equipment,moves}=r;
@@ -295,11 +296,79 @@
       }
       for(const e of events)if(e.bay&&e.action==='closed')opened.set(e.bay,Math.max(0,(opened.get(e.bay)||0)-e.quantity));
     }
+    // Pistas de onde a abertura pode ter ficado sem registro, da mais forte para a mais fraca.
+    function shortageClues(bay,time){
+      const clues=[],used=new Set();
+      const add=(r,text)=>{if(!r||used.has(r.key)||clues.length>=6)return;used.add(r.key);clues.push({r,text});};
+      const before=records.filter(r=>r.time<=time).sort((a,b)=>b.time-a.time);
+      for(const r of before){
+        const hold=r.n4?.some(e=>e.eq===r.equipment&&e.bay&&operational(e.bay)===bay&&e.tier>=2&&e.tier<80);
+        if(hold&&!r.total?.openBays?.includes(bay))add(r,'N4 mostra porão na bay '+bay+' sem abertura lançada');
+      }
+      for(const r of before.filter(r=>r.data&&r.time<time))
+        if(r.places.has(bay)&&!r.total.openBays.includes(bay))add(r,'Trabalhou na bay '+bay+' sem abertura lançada');
+      // Bays que ficaram abertas sem fechamento até essa hora: a abertura pode ter sido lançada com a bay errada.
+      const balance=new Map(Object.entries(options.initial||{}).map(([b,n])=>[operational(b),n]));
+      const lastOpen=new Map();
+      for(const e of hatch.events.filter(e=>e.bay&&e.time<=time)){
+        const n=balance.get(e.bay)||0;
+        if(e.action==='opened'){balance.set(e.bay,n+e.quantity);lastOpen.set(e.bay,e);}
+        else balance.set(e.bay,Math.max(0,n-e.quantity));
+      }
+      const near=[...balance].filter(([b,n])=>n>0&&b!==bay&&Math.abs(Number(b)-Number(bay))<=8)
+        .sort((a,b)=>Math.abs(Number(a[0])-Number(bay))-Math.abs(Number(b[0])-Number(bay)));
+      for(const [other,n] of near){
+        const e=lastOpen.get(other),r=e&&activeRecords.find(x=>x.time===e.time&&x.gang===e.gang);
+        add(r,'Bay '+other+' ficou com '+n+' aberta'+(n>1?'s':'')+' sem fechamento · confira se era a bay '+bay);
+      }
+      return clues;
+    }
     for(const {bay,closed,available,time} of hatch.shortages){
       const involved=activeRecords.filter(r=>r.time===time&&r.total.closedBays.includes(bay));
       const history=activeRecords.filter(r=>r.time<time&&r.places.has(bay)&&r.total.codes.HCT);
-      flag(involved[0],options.historyComplete&&!hatch.unknown?'error':'warn','shortage',
+      const clues=shortageClues(bay,time);
+      const opened=hatch.events.some(e=>e.bay===bay&&e.action==='opened'&&e.time<=time);
+      const issue=flag(involved[0],options.historyComplete&&!hatch.unknown?'error':'warn','shortage',
         'Bay '+bay+' · '+closed+' fechadas para '+available+' abertas até essa hora. Confira o saldo inicial e as aberturas.','HCT','',[...involved,...history],true);
+      if(issue){
+        issue.clues=clues;
+        if(!opened&&!options.initial?.[bay])issue.hint='Nenhuma abertura da bay '+bay+' antes. Se a tampa já estava aberta ao assumir o navio, informe o saldo inicial em Configurar.';
+      }
+    }
+    // N4 · movimentos baixados no guindaste errado: poucos movimentos numa bay longe de
+    // onde o terno trabalhava, numa bay que outro guindaste do navio trabalhava na mesma hora.
+    {
+      const byGang=new Map(records.map(r=>[r.gang+'@'+r.time,r]));
+      const eqName=eq=>String(eq||'').replace(/^([A-Z]+)(\d+)$/,'$1 $2');
+      const clockOf=t=>new Date(t).toISOString().slice(11,16);
+      const profile=(gang,time,skip)=>{
+        const m=new Map();
+        for(const t of [time-hourMs,time,time+hourMs])for(const e of byGang.get(gang+'@'+t)?.n4||[]){
+          if(!e.bay||skip?.has(e.id))continue;
+          const b=Number(operational(e.bay));m.set(b,(m.get(b)||0)+1);
+        }
+        return m;
+      };
+      for(const r of records){
+        if(!r.equipment||!r.n4?.length||r.n4.some(e=>e.eq!==r.equipment))continue;
+        const total=[...profile(r.gang,r.time).values()].reduce((a,b)=>a+b,0);
+        if(total<6)continue;
+        const own=new Map();
+        for(const e of r.n4){if(!e.bay)continue;const b=Number(operational(e.bay));if(!own.has(b))own.set(b,[]);own.get(b).push(e);}
+        for(const [bay,list] of own){
+          if(list.length>Math.max(8,total*0.35))continue;
+          const rest=profile(r.gang,r.time,new Set(list.map(e=>e.id)));
+          if([...rest.keys()].some(b=>Math.abs(b-bay)<=4))continue;
+          const other=records.filter(s=>s.time===r.time&&s.gang!==r.gang&&s.equipment&&s.equipment!==r.equipment)
+            .map(s=>{let n=0;for(const [b,c] of profile(s.gang,s.time))if(Math.abs(b-bay)<=2)n+=c;return {s,n};})
+            .filter(c=>c.n>=3).sort((a,b)=>b.n-a.n)[0];
+          if(!other)continue;
+          const s=other.s,times=list.map(e=>e.t).sort((a,b)=>a-b);
+          const span=times.length>1?clockOf(times[0])+'–'+clockOf(times.at(-1)):clockOf(times[0]);
+          const issue=flag(r,'warn','n4-wrong-crane','N4 · '+list.length+(list.length>1?' movimentos':' movimento')+' do '+eqName(r.equipment)+' na bay '+bay+' ('+span+') '+(list.length>1?'parecem':'parece')+' do '+eqName(s.equipment)+' ('+s.gang+'º terno), que trabalhava essa bay. Confira a baixa no equipamento.','','equipment',[s]);
+          if(issue)issue.fix={ship:r.id,from:r.key,to:s.key,ids:list.map(e=>e.id),toEq:s.equipment,toGang:s.gang,bay,label:eqName(s.equipment)};
+        }
+      }
     }
     for(const bay of hatch.bays){
       const involved=activeRecords.filter(r=>r.total.openBays.includes(bay.bay)||r.total.closedBays.includes(bay.bay));

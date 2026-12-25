@@ -316,7 +316,7 @@
     column.append(tag('span','av-column','Terno'));
     for(const [,name] of hourLabels())column.append(tag('span','av-column',name));
     matrix.append(column);
-    const tones=['','#2563eb','#168348','#bf6900','#7c3aed','#0e7490'];
+    const tones=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
     const used=new Set(current.filter(r=>r.data||r.work||window.vosStatement.requested(r,!!r.equipment,ship)).map(r=>r.gang));
     const eligible=current.filter(r=>used.has(r.gang));
     for(const g of (used.size?used:new Set([window.getGangPhraseContext()?.id===ship.id?window.getGangPhraseContext().gang:1]))){
@@ -350,6 +350,14 @@
     const selectGang=select([['0','Todos os ternos'],...Array.from({length:5},(_,i)=>[i+1,gang(i+1)])],gangFilter);
     selectGang.setAttribute('aria-label','Filtrar terno');selectGang.onchange=()=>{gangFilter=+selectGang.value;draw();};
     panel.append(split(heading('Conferência',final?'Histórico do navio até a escala selecionada':'Escala selecionada e saldos pendentes'),selectGang),tabs,list);page.append(panel);
+    // Correções de guindaste feitas no N4: mostra a última e permite desfazer.
+    const n4Fixes=window.vosN4Fix?.fixes(ship.id)||[];
+    if(n4Fixes.length){
+      const last=n4Fixes.at(-1),note=tag('div','av-n4fix');
+      note.append(tag('span','','N4 corrigido · '+last.ids.length+(last.ids.length>1?' movimentos':' movimento')+(last.bay?' da bay '+last.bay:'')+' passaram para '+String(last.toEq).replace(/^([A-Z]+)(\d+)$/,'$1 $2')+(n4Fixes.length>1?' · '+n4Fixes.length+' correções neste navio':'')),
+        button('Desfazer','av-dismiss',()=>{try{window.vosN4Fix.undo(ship.id);refresh();}catch(e){alert(e.message);}}));
+      tabs.before(note);
+    }
     function draw(){
       list.replaceChildren();tabs.replaceChildren();
       const matches=issues.filter(i=>!gangFilter||i.refs.some(r=>r.id===ship.id&&r.gang===gangFilter&&r.time===i.r.time));
@@ -392,11 +400,25 @@
           const info=tag('div','av-location');info.append(tag('b','',issue.checked?'Conferido':issue.level==='error'?'Corrigir':'Conferir'),
             tag('span','',keyName(r)+' · '+eq(r.equipment)));
           copy.append(info,tag('div','',issue.message));
+          if(issue.clues?.length||issue.hint){
+            // Onde procurar a abertura que falta: cada pista abre a hora indicada.
+            const where=tag('div','av-clues');where.append(tag('small','av-clues-title','Onde procurar'));
+            for(const clue of issue.clues||[]){
+              const chip=button('','av-clue',()=>openRow(ship,clue.r,issue));
+              chip.append(tag('b','',clue.r.gang+'° · '+engine.dateLabel(clue.r.time).slice(0,5)+' '+engine.label(clue.r.time)),tag('span','',clue.text));
+              chip.title=keyName(clue.r)+' · '+eq(clue.r.equipment);where.append(chip);
+            }
+            if(issue.hint)where.append(tag('small','av-clue-hint',issue.hint));
+            copy.append(where);
+          }
           const buttons=tag('div','av-actions');
           if(issue.level==='warn')buttons.append(button(issue.checked?'Reabrir':'Já conferido','av-dismiss',()=>{
             const checked={...options.checked};
             if(issue.checked)delete checked[issue.id];else checked[issue.id]=true;
             saveReview({...options,checked});
+          }));
+          if(issue.fix&&window.vosN4Fix)buttons.append(button('Passar para '+issue.fix.label,'av-fix',()=>{
+            try{window.vosN4Fix.move(issue.fix);refresh();}catch(e){alert(e.message);}
           }));
           buttons.append(button(issue.level==='error'?'Corrigir →':'Abrir →','av-open',()=>openRow(ship,r,issue)));
           line.append(copy,buttons);list.append(line);

@@ -168,6 +168,30 @@
       await setup(ship,file,handle,false,starts[0]);
     }catch(e){warn(problem(e));}
   }
+  // Base VOS 4.0 embutida (vos-base.js), carregada só quando uma nova operação começa.
+  let baseLoading;
+  function embeddedBase(){
+    if(window.vosBaseXlsm)return Promise.resolve(window.vosBaseXlsm);
+    return baseLoading||=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='vos-base.js';
+      script.onload=()=>window.vosBaseXlsm?resolve(window.vosBaseXlsm):reject(Error('Base VOS indisponível.'));
+      script.onerror=()=>{baseLoading=null;script.remove();reject(Error('Não foi possível carregar a base VOS embutida.'));};
+      document.head.append(script);
+    });
+  }
+  async function startNew(ship){
+    const token=show(ship,'Nova operação');
+    body.append(el('p','Preparando a planilha VOS 4.0 para '+ship.name+'…'));
+    try{
+      const base=await embeddedBase();
+      if(token!==page||!box.open)return;
+      const bytes=Uint8Array.from(atob(base.data),c=>c.charCodeAt(0));
+      await setup(ship,new File([bytes],base.name,{type:mime}),null,true);
+    }catch(e){
+      if(token!==page||!box.open)return;
+      warn(problem(e));footer.append(btn('Escolher a base no computador',()=>attach(ship,true)));
+    }
+  }
   async function attach(ship,base,manual=false){
     try{
       const {file,handle}=await choose(false,manual||base);
@@ -175,7 +199,7 @@
     }catch(e){if(e.name!=='AbortError')warn(problem(e));}
   }
   async function setup(ship,file,handle,base,imported){
-    const token=show(ship,base?'Nova planilha':'Vincular planilha');
+    const token=show(ship,base?'Nova operação':'Vincular planilha');
     const previous=links.get(ship.id)?.revision;
     body.append(el('p','Conferindo '+file.name+'…'));
     // Materialize a snapshot. A File from getFile() stops being readable after a save.
@@ -186,7 +210,7 @@
     body.replaceChildren(el('strong',file.name));
     const used=book.gangs.some(g=>g?.busy.size);
     if(!used&&!book.main.values.C4){
-      base=true;title.textContent='Nova planilha';
+      base=true;title.textContent='Nova operação';
     }
     S.validate(ship,book);
     if(base&&used){
@@ -212,11 +236,11 @@
       body.append(el('p','Com a planilha guardada, Gerar VOS e Ctrl+S preenchem este mesmo arquivo, sem escolher de novo. 1º período · '+date.value.split('-').reverse().join('/')+' · '+shift.selectedOptions[0].text+'.'));
     }else body.append(pair);
     const direct=base?!!window.showSaveFilePicker:!!handle;
-    body.append(el('p',direct?(base?'Escolha um novo nome para a planilha de trabalho. A base ficará intacta.':'Ctrl+S atualiza este arquivo. Feche a planilha no Excel antes de salvar.'):
+    body.append(el('p',direct?(base?'A planilha VOS 4.0 sai preenchida com este navio. Clique em Salvar planilha e escolha onde guardar.':'Ctrl+S atualiza este arquivo. Feche a planilha no Excel antes de salvar.'):
       'Modo cópia. O VOS guarda o arquivo neste navegador e gera um novo download a cada atualização.'));
     if(book.ambiguous)body.append(el('b','As datas dos ternos divergem. Confira o primeiro período.'));
     if(links.has(ship.id))body.append(el('p','Este vínculo substituirá '+links.get(ship.id).name+'. Os lançamentos no site serão mantidos.'));
-    const linkButton=primary(base&&direct?'Criar cópia de trabalho':imported?'Guardar planilha':'Vincular planilha',()=>connect(direct));
+    const linkButton=primary(base&&direct?'Salvar planilha…':base?'Gerar planilha':imported?'Guardar planilha':'Vincular planilha',()=>connect(direct));
     footer.append(imported?btn('Agora não',()=>box.close()):btn('Voltar',()=>manage(ship.id)));
     if(direct)footer.append(btn('Só baixar cópias',()=>connect(false)));
     footer.append(linkButton);
@@ -282,8 +306,8 @@
       footer.prepend(unlink);
     }
     const choices=el('div','','xl-choices');
-    for(const [name,desc,base] of [['Nova operação','Escolher a base .xlsm e criar uma cópia para este navio.',true],['VOS em andamento','Continuar uma planilha já preenchida.',false]]){
-      const b=btn('',()=>attach(ship,base));
+    for(const [name,desc,base] of [['Nova operação','Gera a planilha VOS 4.0 deste navio. Você só escolhe onde salvar.',true],['VOS em andamento','Continuar uma planilha já preenchida.',false]]){
+      const b=btn('',()=>base?startNew(ship):attach(ship,false));
       b.append(el('strong',name),el('small',desc));choices.append(b);
     }
     const options=el('details');

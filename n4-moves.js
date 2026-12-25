@@ -87,7 +87,7 @@
       if(gkey)event.gkey=gkey;
       const old=previous||seen.get(event.id);
       if(old){
-        if(old.id!==event.id||old.eq!==eq||old.bay!==bay||old.tier!==event.tier||old.gkey&&gkey&&old.gkey!==gkey)
+        if(old.id!==event.id||(old.n4eq||old.eq)!==eq||old.bay!==bay||old.tier!==event.tier||old.gkey&&gkey&&old.gkey!==gkey)
           throw Error(unit+' · mesmo movimento com dados divergentes. Confira o arquivo antes de importar.');
         if(savedKeys.has(old))touched.add(savedKeys.get(old));
         duplicates++;
@@ -284,5 +284,49 @@
       }catch(e){P.error(e);}finally{file.disabled=false;}
     };
   }
+  // Correção de movimentos baixados no guindaste errado. O arquivo original não muda:
+  // o movimento passa para o terno certo, guarda o equipamento do N4 em n4eq e
+  // cada correção fica registrada para poder ser desfeita.
+  const fixKey='vos-n4-fixes-v1';
+  const readFixes=()=>{try{return JSON.parse(localStorage.getItem(fixKey)||'{}');}catch{return {};}};
+  function shift(plan,from,to,ids,toEq){
+    const d=plan.data,source=d.events[from]||[],moved=source.filter(e=>ids.includes(e.id));
+    if(!moved.length||moved.length!==ids.length)throw Error('Os movimentos mudaram. Confira a Conferência novamente.');
+    d.events[from]=source.filter(e=>!ids.includes(e.id));
+    if(!d.events[from].length)delete d.events[from];
+    d.events[to]=order([...(d.events[to]||[]),...moved.map(e=>{
+      const next={...e,eq:toEq,n4eq:e.n4eq||e.eq};
+      if(next.n4eq===toEq)delete next.n4eq;
+      return next;
+    })]);
+    for(const code of ['LOAD','DISCH']){
+      const n=moved.filter(e=>e.code===code).length;if(!n)continue;
+      const a=d.values[from]??={},b=d.values[to]??={};
+      a[code]=String(Math.max(0,Number(a[code]||0)-n));
+      b[code]=String(Number(b[code]||0)+n);
+    }
+    d.bases[to]??={equipment:toEq,rates:E.configuredRates()};
+    return moved;
+  }
+  function move(fix){
+    const plan=P.snapshot(),moved=shift(plan,fix.from,fix.to,fix.ids,fix.toEq);
+    P.commit(plan);
+    const all=readFixes(),list=all[fix.ship]||[];
+    list.push({at:Date.now(),from:fix.from,to:fix.to,ids:fix.ids,fromEq:moved[0].eq,toEq:fix.toEq,bay:fix.bay});
+    all[fix.ship]=list.slice(-50);
+    try{localStorage.setItem(fixKey,JSON.stringify(all));}catch{}
+    return moved.length;
+  }
+  function undo(ship){
+    const all=readFixes(),list=all[ship]||[],last=list.at(-1);
+    if(!last)return 0;
+    const plan=P.snapshot();
+    shift(plan,last.to,last.from,last.ids,last.fromEq);
+    P.commit(plan);
+    list.pop();all[ship]=list;localStorage.setItem(fixKey,JSON.stringify(all));
+    return last.ids.length;
+  }
+  const fixes=ship=>readFixes()[ship]||[];
+  window.vosN4Fix={move,undo,fixes};
   window.vosMoves={open,summary,prepare,apply,parseDate,fields,craneCode,suggestion};
 })();

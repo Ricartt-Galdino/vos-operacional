@@ -319,10 +319,10 @@
         if(code==='CRANE'){
           const picker=cell.firstChild;
           picker.value=r.equipment||'';
-          picker.setAttribute('aria-label','Guindaste a partir de '+r.label);
+          picker.setAttribute('aria-label','Guindaste em '+r.label);
         }else if(cell.textContent!==String(shown))cell.textContent=shown;
         const help=missing?'Falta tempo':r.invalid.includes(code)?'Valor inválido':r.missingPhrases.includes(code)?'Falta frase':shown;
-        const title=code==='CRANE'?'Alterar equipamento a partir de '+r.label:
+        const title=code==='CRANE'?'Alterar o guindaste só em '+r.label:
           r.label+' · '+(code==='TOTAL'?'Total de paradas':E.descriptions[code]||code)+(help!==''?' · '+help:'');
         if(cell.title!==title)cell.title=title;
       }

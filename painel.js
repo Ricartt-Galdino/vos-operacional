@@ -2,7 +2,7 @@
   'use strict';
   const A=window.vosAnalysis,P=window.vosAssistant,R=window.vosRecords,S=window.vosStatement;
   const {el,btn}=P;
-  const colors=['','#245ed2','#108156','#b65608','#8050b7','#007d91'];
+  const colors=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
   const eqName=eq=>eq?eq.replace(/(\d+)$/,' $1'):'—';
   const clock=t=>new Date(t).toISOString().slice(11,16);
   const count=(n,s,p)=>n+' '+(n===1?s:p);

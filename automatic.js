@@ -308,7 +308,7 @@
     const wrap=el('label','','af-inline');wrap.append(node,document.createTextNode(text));return wrap;
   }
   const dateTime=t=>A.dateLabel(t)+' · '+clock(t);
-  const color=['','#2563eb','#168645','#bd6604','#8544bf','#087d8e'];
+  const color=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
   let version=0,requestedShip='';
   window.vosAutomatic.open=(id,pick=false)=>{
     requestedShip=id;

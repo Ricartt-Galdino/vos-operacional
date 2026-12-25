@@ -222,19 +222,19 @@
   function syncHourEquipment(){if(gangContext)gangContext={...gangContext,equipment:window.vosExcel.equipmentFor(gangContext,contextKey())};}
   window.setGangHourEquipment=(context,equipment)=>{
     const key=JSON.stringify([context.id,context.gang,phraseDate,phraseShift,phraseHour]);
-    if(!window.vosExcel.setEquipment(context,key,equipment))return false;
+    if(!window.vosExcel.setEquipment(context,key,equipment,{onlyHour:true}))return false;
     if(gangContext?.id===context.id&&gangContext.gang===context.gang){syncHourEquipment();updateBreadcrumb();updateText();window.dispatchEvent(new CustomEvent('vos-context',{detail:gangContext}));}
     window.dispatchEvent(new Event('vos-equipment-updated'));
     return true;
   };
   equipmentPicker.addEventListener('change',()=>{
     if(!gangContext)return;
-    if(window.setGangHourEquipment(gangContext,equipmentPicker.value))showCopyToast((equipmentPicker.selectedOptions[0]?.textContent||'Sem equipamento')+' a partir de '+hourName(phraseHour)+' · segue até nova troca',accentByGang[gangContext.gang]);
+    if(window.setGangHourEquipment(gangContext,equipmentPicker.value))showCopyToast((equipmentPicker.selectedOptions[0]?.textContent||'Sem equipamento')+' só em '+hourName(phraseHour),accentByGang[gangContext.gang]);
     else updateBreadcrumb();
   });
   const ternoSelector=document.createElement('div');ternoSelector.id='terno-selector';ternoSelector.setAttribute('aria-label','Selecionar terno');schedule.prepend(ternoSelector);ternoSelector.setAttribute('role','group');
-  const accentByGang={1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#7c3aed',5:'#0e7490'};
-  function updateAccent(gang){const accent=accentByGang[Number(gang)]||accentByGang[1];document.documentElement.style.setProperty('--accent',accent);document.documentElement.style.setProperty('--accent-soft',Number(gang)===2?'#dcfce7':Number(gang)===3?'#fef3c7':'#dbeafe');document.documentElement.dataset.terno=String(gang||1);}
+  const accentByGang={1:'#2f64c8',2:'#23874f',3:'#a8650c',4:'#6d4fc2',5:'#157f8f'};
+  function updateAccent(gang){const accent=accentByGang[Number(gang)]||accentByGang[1];document.documentElement.style.setProperty('--accent',accent);document.documentElement.style.setProperty('--accent-soft',({1:'#e8eefa',2:'#e5f2ea',3:'#f6ecdd',4:'#eeeaf8',5:'#e2f1f3'})[Number(gang)]||'#e8eefa');document.documentElement.dataset.terno=String(gang||1);}
   function renderTernoSelector(){
     ternoSelector.replaceChildren();if(!gangContext)return;
     const ship=window.vosAnalysis?.fleet().find(s=>s.id===gangContext.id);

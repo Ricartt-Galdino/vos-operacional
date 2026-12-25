@@ -140,7 +140,7 @@
       if(error){card.append(tag('p','now-bad','Não foi possível montar a situação deste navio. Veja Dados e backup → Problemas registrados.'));page.append(card);continue;}
       for(const m of gangs){
         const gang=tag('div','now-gang');
-        gang.style.setProperty('--crew',['','#2563eb','#168348','#bf6900','#7c3aed','#0e7490'][m.g]);
+        gang.style.setProperty('--crew',['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'][m.g]);
         const info=tag('div','now-crew');
         info.append(tag('strong','',gangName(m.g)),tag('small','',[eq(m.equipment)||'Sem CRANE',m.driver].filter(Boolean).join(' · ')));
         info.append(button('now-link','Abrir hora atual',()=>open(ship,{r:m.current||m.rows[0]})));

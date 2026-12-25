@@ -121,14 +121,14 @@
         svg.append(path);
       }
       if(progress){
-        for(let i=0;i<100;i++)arc(i<Math.round(ratio*100)?'#16986e':'#dce5eb',i,i+.74);
+        for(let i=0;i<100;i++)arc(i<Math.round(ratio*100)?'#1d7a4e':'#e3e8ed',i,i+.74);
       }else{
-        limits.forEach((v,i)=>arc(['#df4745','#f5b42b','#87b947','#12a172'][i],(limits[i-1]||0)*100/max,v*100/max-.45));
+        limits.forEach((v,i)=>arc(['#b8362c','#d48a1a','#6aa36b','#1d7a4e'][i],(limits[i-1]||0)*100/max,v*100/max-.45));
         if(known){
           const needle=document.createElementNS(svg.namespaceURI,'path');
           needle.setAttribute('d','M 5 96 L 40 91 L 40 99 Z');
           needle.setAttribute('transform','rotate('+ratio*180+' 100 96)');
-          needle.setAttribute('fill','#102a43');svg.append(needle);
+          needle.setAttribute('fill','#17222e');svg.append(needle);
         }
       }
       const number=el('b',known?fmt.format(value)+(progress?'%':''):'—');
@@ -310,7 +310,7 @@
     const y=v=>Math.round(42-33*v/peak);
     function line(x1,y1,x2,y2,goal){
       const n=document.createElementNS('http://www.w3.org/2000/svg','line');
-      for(const [key,value] of Object.entries({x1,y1,x2,y2,stroke:goal?'#8295a8':'#1670ac','stroke-width':goal?1.3:2,'vector-effect':'non-scaling-stroke'}))n.setAttribute(key,value);
+      for(const [key,value] of Object.entries({x1,y1,x2,y2,stroke:goal?'#98a3ae':'#1d5a87','stroke-width':goal?1.3:2,'vector-effect':'non-scaling-stroke'}))n.setAttribute(key,value);
       if(goal)n.setAttribute('stroke-dasharray','4 3');
       return n;
     }

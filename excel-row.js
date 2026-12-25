@@ -92,11 +92,26 @@
     const change=timeline.changes?.filter(change=>change.time<=position.time).sort((a,b)=>b.time-a.time)[0];
     return change?change.equipment:(bases[key]?.equipment??timeline.initial??context?.equipment??'');
   }
-  function setEquipment(context,key,equipment){
+  // Chave da hora seguinte do mesmo terno (passa para a próxima escala e o próximo dia).
+  function nextHourKey(key){
+    const [id,gang,date,shift,hour]=JSON.parse(key);
+    if(hour<5)return JSON.stringify([id,gang,date,shift,hour+1]);
+    const shifts=[1,7,13,19],i=shifts.indexOf(shift);
+    if(i<3)return JSON.stringify([id,gang,date,shifts[i+1],0]);
+    const next=new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    return JSON.stringify([id,gang,next,1,0]);
+  }
+  // onlyHour: a troca vale só para esta hora; a hora seguinte mantém o equipamento que tinha
+  // (horas ainda sem equipamento recebem a escolha, como no primeiro preenchimento).
+  function setEquipment(context,key,equipment,{onlyHour=false}={}){
     const position=equipmentPosition(key);
     if(!position||context?.id!==position.id||context.gang!==position.gang||!equipmentOptions.includes(equipment))return false;
     const previous=equipmentTimelines[position.group];
-    const timeline={initial:previous?.initial??bases[key]?.equipment??context.equipment??'',changes:[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment}].sort((a,b)=>a.time-b.time)};
+    const following=onlyHour?nextHourKey(key):null,nextTime=position.time+3600000;
+    const keepNext=following?equipmentFor(context,following):null;
+    const changes=[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment}];
+    if(following&&keepNext&&keepNext!==equipment&&!changes.some(change=>change.time===nextTime))changes.push({time:nextTime,equipment:keepNext});
+    const timeline={initial:previous?.initial??bases[key]?.equipment??context.equipment??'',changes:changes.sort((a,b)=>a.time-b.time)};
     equipmentTimelines[position.group]=timeline;
     if(!persist(equipmentKey,equipmentTimelines)){accept(equipmentKey,read(equipmentKey));return false;}
     const until=timeline.changes.find(change=>change.time>position.time)?.time??Infinity;

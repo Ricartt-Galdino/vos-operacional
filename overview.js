@@ -12,7 +12,7 @@
   const button=(cls,text,action)=>{
     const b=el('button',cls,text);b.type='button';b.onclick=action;return b;
   };
-  const colors=['','#2563eb','#168348','#b86300','#7c3aed','#0e7490'];
+  const colors=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
   const stampLabel=time=>engine.dateLabel(time).slice(0,5)+' · '+engine.label(time);
   function destinations(ctx,bays,overview,from,work){
     const to=$('cmo-to'),resolve=engine.bayFor(ctx.id);
