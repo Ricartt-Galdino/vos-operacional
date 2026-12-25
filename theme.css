@@ -412,3 +412,36 @@ body:not(#_) :is(.book-save button,.change-form button,.start-picker button){bac
 body:not(#_) :is(.book-save button,.change-form button,.start-picker button):hover{background:var(--ponte-2)}
 body:not(#_) .book-nav>button:last-child{background:var(--papel);border:1px solid var(--linha-2);color:var(--tinta-2);border-radius:var(--r-2)}
 body:not(#_) .book-open .book-nav #terno-selector button[aria-pressed=true]{background:var(--papel)!important;color:var(--tinta-3)!important;box-shadow:inset 0 -2px 0 var(--linha-2)!important}
+body:not(#_) .af-time>span,body:not(#_) .af-time-count{font-family:var(--f-din);letter-spacing:.06em;color:var(--boreste-texto)}
+body:not(#_) #automatic-view .af-time input{font-family:var(--f-din);font-weight:600;letter-spacing:.03em;border-radius:var(--r-1)}
+body:not(#_) #automatic-view .af-time.af-edited input{border-color:var(--ponte);background:var(--ponte-fundo);color:var(--ponte-texto)}
+body:not(#_) #automatic-view .af-time.af-invalid input{border-color:var(--bombordo);background:var(--bombordo-fundo)}
+body:not(#_) #automatic-view .af-time .af-reset{color:var(--ponte-texto);box-shadow:none}
+
+/* ---------- MPH por hora (cabeçalho) ---------- */
+body:not(#_) .mph-head>b{font-family:var(--f-din);font-weight:600;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
+body:not(#_) .mph-head .mph-hour{font-family:var(--f-din);font-weight:600;letter-spacing:.04em;color:var(--tinta);background:var(--papel-3);border-radius:var(--r-1)}
+body:not(#_) .phrase-panel .mph-head strong.mph-reading,body:not(#_) .mph-head strong.mph-reading{font-family:var(--f-din);font-weight:500;color:var(--tinta-3);letter-spacing:.06em}
+body:not(#_) .mph-reading .mph-value{font-family:var(--f-din);font-size:20px;font-weight:600;color:var(--tinta);letter-spacing:0;font-variant-numeric:tabular-nums}
+body:not(#_) .mph-head .mph-goal,body:not(#_) .mph-head .mph-minutes{font-family:var(--f-din);letter-spacing:.03em;color:var(--tinta-3)}
+body:not(#_) .mph-goal:before{border-top-color:var(--tinta-4)}
+body:not(#_) .mph-verdict{border-radius:var(--r-1)}
+body:not(#_) .mph-verdict.met{background:var(--boreste-fundo);color:var(--boreste-texto)}
+body:not(#_) .mph-verdict.full{background:var(--ponte-fundo);color:var(--ponte-texto)}
+body:not(#_) .mph-verdict:is(.partial,.low){background:var(--sodio-fundo);color:var(--sodio-texto)}
+body:not(#_) .mph-verdict.idle{background:var(--papel-2);color:var(--tinta-3)}
+body:not(#_) .vos-sheet [data-field=CHANGE] button.change-set :is(b,small){font-family:var(--f-din)}
+body:not(#_) .change-steps .todo button{background:var(--papel);color:var(--ponte-texto);border-color:#b9cfe1}
+body:not(#_) .change-next .change-finish{background:var(--ponte)}
+@media(min-width:1200px) and (max-width:1630px){body:not(#_) .phrase-panel .vos-sheet [data-field=CHANGE] button.change-set b{font-family:var(--f-din-c)}}
+body:not(#_) .book-auto{font-family:var(--f-din);color:var(--ponte-texto);background:var(--ponte-fundo);border-radius:var(--r-1)}
+/* GUT: cinza um pouco mais escuro para destacar que é calculado */
+body:not(#_) .phrase-panel .vos-sheet .sheet-value[data-field=GUT]{background:#dce1e7;color:#4a5668;border-color:#c6cdd6}
+body:not(#_) .vos-sheet .in-range{background:color-mix(in srgb,var(--ponte) 16%,#fff) !important;box-shadow:inset 0 0 0 1px var(--ponte)}
+body:not(#_) .sheet-range-info{font-family:var(--f-ui);color:var(--tinta);background:color-mix(in srgb,var(--ponte) 10%,#fff);border-radius:var(--r-1)}
+body:not(#_) .phrase-complete{font-family:var(--f-ui);background:var(--ponte-fundo);border-color:color-mix(in srgb,var(--ponte) 25%,#fff);border-radius:var(--r-2)}
+/* Aplicar LAST CNTR: link sublinhado, fonte pequena (mesmo estilo de "Abrir hora atual") */
+body:not(#_) .gang-hours .gang-last{height:auto;padding:0;border:0;background:none;color:var(--ponte-texto);font:600 12px/1.4 var(--f-ui);text-decoration:underline;text-underline-offset:2px;border-radius:0;cursor:pointer;white-space:nowrap}
+body:not(#_) .gang-hours .gang-last:hover{background:none;color:var(--ponte)}
+body:not(#_) .gang-hours .gang-last[hidden]{display:none}
+body:not(#_) .vos-sheet .sheet-value:is([data-field=CRANE],[data-field=DRIVER]) input:focus{box-shadow:inset 0 0 0 2px var(--ponte)}

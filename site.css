@@ -1005,6 +1005,13 @@ body:has(.phrase-panel:not([hidden])) main>.title{display:none}
 #automatic-view .af-action input[type=text]{width:60px;min-height:31px;padding:5px;text-align:center}
 .af-output:not(:empty){border-left:2px solid #9ac8b9;margin-top:10px;padding-left:10px;font-size:13px;color:#25495b}
 .af-output strong{display:block;margin-top:3px;color:#256c58;font-size:12px}
+.af-times{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:6px}
+.af-time{display:inline-flex;align-items:center;gap:7px}
+.af-time>span,.af-time-count{font-weight:700;font-size:12px;color:#256c58}
+#automatic-view .af-time input{width:64px;min-height:30px;padding:3px 6px;text-align:center;font-variant-numeric:tabular-nums}
+#automatic-view .af-time.af-edited input{border-color:#1d5a87;background:#e7f0f7}
+#automatic-view .af-time.af-invalid input{border-color:#b8362c;background:#fbeceb}
+#automatic-view .af-time .af-reset{border:0;background:none;min-height:0;padding:2px 4px;font-size:11.5px;color:#1d5a87;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .af-bottom{position:sticky;bottom:10px;z-index:3;box-shadow:0 5px 18px #19365317;padding:12px 18px;font-weight:600}
 .af-shortcuts{margin:18px 0}
 #automatic-view .af-shortcuts button{border-left:3px solid var(--gang)}
@@ -1151,3 +1158,8 @@ body:has(.phrase-panel:not([hidden])) main>.title{display:none}
 .av-item .av-actions button.av-fix{background:#0c5c8a;color:#fff;border:1px solid #0c5c8a;border-radius:8px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer}
 .av-item .av-actions button.av-fix:hover{background:#094a70}
 .av-n4fix{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#eaf4fb;color:#0c4a6e;font-size:13px}
+/* Autocompletar de frases */
+.phrase-complete{margin:4px 0 0;padding:4px 8px;font:12px/1.5 "Segoe UI",sans-serif;color:#28384a;background:#eef3f8;border:1px solid #cfdbe7;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phrase-complete[hidden]{display:none}
+.phrase-complete kbd{font:600 10px/1 "Segoe UI",sans-serif;padding:2px 5px;margin-right:8px;border:1px solid #9fb3c8;border-bottom-width:2px;border-radius:3px;background:#fff;color:#174a70}
+.phrase-complete small{color:#5f6f80}

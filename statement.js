@@ -112,7 +112,23 @@
       document.getElementById('nav-summary').removeAttribute('aria-current');
     }
   });
+  // Resumo do navio com alterações não salvas: ao sair pelo botão, pergunta; ao
+  // trocar de navio/terno, salva sozinho (ou avisa se algo impede).
+  let pendingBook=null;
+  (window.vosPendingEdits||=[]).push(()=>!!pendingBook?.dirty());
+  function leave(){
+    if(pendingBook?.dirty()){
+      if(!confirm('Os dados do navio têm alterações não salvas.\n\nOK: salvar e voltar ao terno\nCancelar: continuar editando'))return;
+      if(!pendingBook.save())return;
+    }
+    close();
+  }
   function close(){
+    if(pendingBook?.dirty()){
+      const ok=pendingBook.save();
+      window.vosAssistant?.notify?.(ok?'Dados do navio salvos automaticamente.':'Dados do navio não salvos: confira o nome e First/Last Move.');
+    }
+    pendingBook=null;
     panel.querySelector('.req-confirm')?.remove();
     if(document.body.dataset.view==='phrases')setNavigation(false);
     panel.classList.remove('book-open');home.setAttribute('aria-pressed','false');
@@ -292,47 +308,142 @@
     form.onsubmit=e=>{
       e.preventDefault();
       const name=input.value.trim();if(!name)return;
-      for(const pick of panel.querySelectorAll('[data-field=DRIVER] select')){
-        if(![...pick.options].some(o=>o.value===name))pick.add(new Option(name,name),pick.options.length-1);
-      }
+      const list=document.getElementById('sheet-driver-list');
+      if(list&&![...list.options].some(o=>o.value===name))list.append(new Option(name,name));
       H.setDriver(slot,name);dialog.close();
     };
     dialog.append(form);input.focus();
   }
+  // TROCA / SAIU / ENTROU segue as colunas AH:AL do VOS 4.0:
+  // ENTROU 00–59 min (antes fica fora do terno), SAIU e TROCA 01–60 min.
+  // Na TROCA, LOAD/DISCH da grade são só do 1º guindaste; o 2º vai em AK/AL.
+  const pretty=eq=>eq?eq.replace(/^([A-Z]+)(\d+)$/,'$1 $2'):'';
+  const gangName=g=>g+'º terno';
+  const kinds={
+    TROCA:'TROCA · trocou de guindaste dentro da hora',
+    SAIU:'SAIU · o guindaste saiu deste terno',
+    ENTROU:'ENTROU · o guindaste entrou neste terno'
+  };
   function change(){
     const r=ctx(),k=A.keyOf(r),t=A.stamp(r),old=E.mphData(k)||{},row=data.items.get(start(r)).mph[r.hour];
-    popup('Crane change · '+names[r.gang-1]+' GANG · '+A.label(t));
+    const eq=row.equipment,ship=currentShip(),label=A.label(t);
+    popup('Alteração de guindaste · '+gangName(r.gang)+' · '+label);
     const form=el('form','','change-form'),type=el('select'),clock=el('input'),second=el('select'),load=el('input'),disch=el('input');
     type.append(new Option('Sem alteração',''));
-    for(const a of ['TROCA','SAIU','ENTROU'])type.append(new Option(a,a));
+    for(const [a,text] of Object.entries(kinds))type.append(new Option(text,a));
     type.value=old.change||'';clock.type='time';
     if(Number.isFinite(old.changeMinute))clock.value=iso(t+old.changeMinute*60000).slice(11);
-    for(const eq of E.equipmentOptions)if(eq!==row.equipment||!eq)second.append(new Option(eq||'Selecione',eq));
+    for(const item of E.equipmentOptions)if(item!==eq||!item)second.append(new Option(pretty(item)||'Selecione',item));
     second.value=old.second||'';
     for(const input of [load,disch]){input.type='number';input.min=0;input.max=999;input.placeholder='0';}
     load.value=old.load2||'';disch.value=old.disch2||'';
-    const msg=el('p'),submit=el('button','Salvar alteração');
-    form.append(field('O que houve?',type),field('Horário',clock),field('2º guindaste',second),field('LOAD 2º',load),field('DISCH 2º',disch),msg,submit);
-    type.onchange=()=>{
-      clock.disabled=!type.value;clock.required=!!type.value;
-      for(const n of [second,load,disch])n.disabled=type.value!=='TROCA';
-      second.required=!second.disabled;msg.textContent=type.value?'Guindaste da hora · '+(row.equipment||'selecione CRANE na grade'):'';
+    const head=el('p','','change-crane'),msg=el('div','','change-preview'),submit=el('button','Salvar alteração');
+    head.append('Guindaste desta hora: ',el('b',pretty(eq)||'nenhum · escolha na coluna CRANE'));
+    const swapFields=[field('2º guindaste',second),field('LOAD do 2º',load),field('DISCH do 2º',disch)];
+    form.append(head,field('O que houve?',type),field('Horário',clock),...swapFields,msg,submit);
+    const clockAt=min=>iso(t+min*60000).slice(11);
+    const minute=()=>{
+      if(!clock.value)return NaN;
+      const [h,m]=clock.value.split(':').map(Number);
+      return (h*60+m-t/60000%1440+1440)%1440;
     };
-    type.onchange();
+    const valid=(a,min)=>Number.isFinite(min)&&min<=(a==='ENTROU'?59:60)&&(min>0||a==='ENTROU');
+    function preview(){
+      const a=type.value,min=minute(),swap=a==='TROCA';
+      clock.disabled=!a;clock.required=!!a;
+      for(const n of [second,load,disch])n.disabled=!swap;
+      for(const f of swapFields)f.hidden=!swap;
+      second.required=swap;
+      msg.replaceChildren();msg.className='change-preview';
+      if(!a)return;
+      if(!eq){msg.classList.add('bad');msg.append(el('span','Escolha o guindaste desta hora na coluna CRANE antes de registrar.'));return;}
+      if(!clock.value){msg.append(el('span',a==='ENTROU'?'Informe a hora em que o guindaste entrou.':a==='SAIU'?'Informe a hora em que o guindaste saiu.':'Informe a hora da troca.'));return;}
+      if(!valid(a,min)){msg.classList.add('bad');msg.append(el('span','O horário deve estar dentro de '+label+(a==='ENTROU'?' (de '+clockAt(0)+' a '+clockAt(59)+').':' (de '+clockAt(1)+' a '+clockAt(60)+').')));return;}
+      const line=(text,strong)=>{const p=el('span');p.append(el('b',strong),' '+text);return p;};
+      if(a==='SAIU'){
+        msg.append(line('trabalhou de '+clockAt(0)+' até '+clockAt(min)+' ('+min+' min). Os outros '+(60-min)+' min ficam fora do terno.',pretty(eq)),
+          el('small','Se ele foi para outro terno, registre ENTROU lá às '+clockAt(min)+'. Depois de salvar, o VOS sugere isso.'));
+      }else if(a==='ENTROU'){
+        msg.append(line('entrou às '+clockAt(min)+' e trabalhou até '+clockAt(60)+' ('+(60-min)+' min). Os '+min+' min anteriores ficam fora do terno.',pretty(eq)),
+          el('small','Se ele veio de outro terno, registre SAIU lá às '+clockAt(min)+'. Depois de salvar, o VOS sugere isso.'));
+      }else{
+        const other=pretty(second.value)||'2º guindaste';
+        msg.append(line('de '+clockAt(0)+' a '+clockAt(min)+' → ',pretty(eq)),line('de '+clockAt(min)+' a '+clockAt(60)+'.',other),
+          el('small','Na grade, LOAD e DISCH são só do '+pretty(eq)+'. Informe aqui os movimentos do '+other+'.'));
+      }
+    }
+    for(const n of [type,clock,second])for(const ev of ['input','change'])n.addEventListener(ev,preview);
+    type.onchange=preview;preview();
     form.onsubmit=e=>{
       e.preventDefault();
-      const [h,m]=clock.value.split(':').map(Number),min=(h*60+m-t/60000%1440+1440)%1440;
-      const a=type.value,swap=a==='TROCA';
-      if(a&&!row.equipment){msg.textContent='Selecione o guindaste da hora na grade.';return;}
-      if(a&&(!Number.isFinite(min)||min>(a==='ENTROU'?59:60)||(!min&&a!=='ENTROU'))){
-        msg.textContent='O horário deve estar dentro de '+A.label(t)+'.';return;
-      }
+      const min=minute(),a=type.value,swap=a==='TROCA';
+      if(a&&!eq){preview();return;}
+      if(a&&!valid(a,min)){preview();return;}
       const mph={...old,change:a,changeMinute:a?min:undefined,second:swap?second.value:'',share:swap?min/60:1,
         load2:swap?+load.value:0,disch2:swap?+disch.value:0,manualTime:false,outside:0,gut:undefined};
-      if(!E.saveMph(k,mph)){msg.textContent='Não foi possível salvar a troca.';return;}
-      dialog.close();
+      if(!E.saveMph(k,mph)){msg.className='change-preview bad';msg.textContent='Não foi possível salvar a alteração.';return;}
+      const steps=a?followUps(r,eq,a,min,second.value,ship):[];
+      if(!steps.length){dialog.close();return;}
+      showFollowUps(a,min,steps,clockAt);
     };
     dialog.append(form);
+  }
+  // Próximos passos depois de salvar: o par SAIU/ENTROU no outro terno
+  // e o guindaste das horas seguintes deste terno.
+  function followUps(r,eq,a,min,secondEq,ship){
+    const steps=[],gangs=Math.max(1,Math.min(5,Number(ship?.gangs)||1));
+    const slotOf=g=>({...r,gang:g}),keyFor=g=>A.keyOf(slotOf(g));
+    const context=g=>({id:r.id,gang:g,equipment:ship?.equipment?.[g-1]||''});
+    const craneAt=(g,key)=>E.equipmentFor(context(g),key);
+    const clockAt=m=>iso(A.stamp(r)+m*60000).slice(11);
+    const nextKey=E.nextHourKey(keyFor(r.gang));
+    const pair=(want,crane)=>{
+      let found=false;
+      for(let g=1;g<=gangs;g++){
+        if(g===r.gang||craneAt(g,keyFor(g))!==crane)continue;
+        found=true;
+        const k=keyFor(g),other=E.mphData(k)||{};
+        if(other.change===want&&other.changeMinute===min){steps.push({done:true,text:want+' do '+pretty(crane)+' no '+gangName(g)+' já está às '+clockAt(min)+'.'});continue;}
+        if(other.change&&other.change!==want){steps.push({note:true,text:'O '+gangName(g)+' tem '+other.change+' nesta hora. Confira se o '+pretty(crane)+' passou por lá.'});continue;}
+        steps.push({text:'Registrar '+want+' do '+pretty(crane)+' no '+gangName(g)+' às '+clockAt(min),run:()=>E.saveMphFor(context(g),k,
+          {...other,change:want,changeMinute:min,second:'',share:1,load2:0,disch2:0,manualTime:false,outside:0,gut:undefined})});
+        // O terno do par também precisa da sequência certa nas horas seguintes.
+        const after=E.nextHourKey(k),then=after&&craneAt(g,after);
+        if(want==='ENTROU'&&after&&then!==crane)steps.push({text:'Seguir com '+pretty(crane)+' nas próximas horas do '+gangName(g),run:()=>E.setEquipment(context(g),after,crane)});
+        if(want==='SAIU'&&after&&then===crane)steps.push({text:'Tirar o '+pretty(crane)+' das próximas horas do '+gangName(g),run:()=>E.setEquipment(context(g),after,'')});
+      }
+      return found;
+    };
+    if(a==='SAIU'){
+      if(!pair('ENTROU',eq))steps.push({note:true,text:'Se o '+pretty(eq)+' foi para outro terno, escolha '+pretty(eq)+' na coluna CRANE desse terno em '+A.label(A.stamp(r))+' e registre ENTROU às '+clockAt(min)+'.'});
+      if(nextKey&&craneAt(r.gang,nextKey)===eq)steps.push({text:'Tirar o '+pretty(eq)+' das próximas horas do '+gangName(r.gang),run:()=>E.setEquipment(context(r.gang),nextKey,'')});
+    }else if(a==='ENTROU'){
+      if(!pair('SAIU',eq))steps.push({note:true,text:'Se o '+pretty(eq)+' veio de outro terno, registre SAIU lá às '+clockAt(min)+' (com '+pretty(eq)+' na coluna CRANE nessa hora).'});
+      if(nextKey&&craneAt(r.gang,nextKey)!==eq)steps.push({text:'Seguir com '+pretty(eq)+' nas próximas horas do '+gangName(r.gang),run:()=>E.setEquipment(context(r.gang),nextKey,eq)});
+    }else if(a==='TROCA'&&secondEq){
+      pair('SAIU',secondEq);
+      if(nextKey&&craneAt(r.gang,nextKey)!==secondEq)steps.push({text:'Seguir com '+pretty(secondEq)+' nas próximas horas do '+gangName(r.gang),run:()=>E.setEquipment(context(r.gang),nextKey,secondEq)});
+    }
+    return steps;
+  }
+  function showFollowUps(a,min,steps,clockAt){
+    const box=el('div','','change-next');
+    box.append(el('p','Salvo · '+a+' às '+clockAt(min)+'. Próximos passos:','change-saved'));
+    const list=el('div','','change-steps');
+    for(const s of steps){
+      const item=el('div','',s.done?'done':s.note?'note':'todo');
+      if(s.run){
+        const go=btn(s.text,()=>{
+          if(!s.run()){item.append(el('small','Não foi possível aplicar. Faça pela grade.'));return;}
+          announce();window.dispatchEvent(new Event('vos-equipment-updated'));
+          item.className='done';item.replaceChildren(el('span','✓ '+s.text));
+        });
+        item.append(go);
+      }else item.append(el('span',s.text));
+      list.append(item);
+    }
+    box.append(list,btn('Concluir',()=>dialog.close(),'change-finish'));
+    dialog.querySelector('.change-form')?.replaceWith(box);
   }
   function card(name,items){
     const box=el('section','','book-card');
@@ -343,13 +454,48 @@
     }
     return box;
   }
+  // Preenche sozinho o que tem fonte confiável, só em campo vazio. Um campo que
+  // ainda tem o último valor automático continua atualizando (ex.: Last Move a
+  // cada importação do N4); se você editar, o seu valor fica.
+  const shipKeys=['berth','side','loa'];
+  function autoValues(ship){
+    const out={},jbs=window.vosJbs?.lookup?.(ship.name);
+    if(jbs){
+      if(jbs.berth)out.berth=[jbs.berth,'Praticagem'];
+      if(jbs.side)out.side=[jbs.side,'Praticagem'];
+      if(jbs.loa)out.loa=[jbs.loa,'Praticagem'];
+      if(jbs.rank===0&&Number.isFinite(jbs.berthed))out.C13=[iso(jbs.berthed),'Praticagem'];
+    }
+    let first=Infinity,last=-Infinity;
+    for(const [k,list] of Object.entries(window.vosAssistant.snapshot().data.events||{})){
+      if(A.decodeKey(k)?.id!==ship.id)continue;
+      for(const e of list||[])if(Number.isFinite(e.t)){first=Math.min(first,e.t);last=Math.max(last,e.t);}
+    }
+    if(first<Infinity){out.C14=[iso(first),'N4'];out.C15=[iso(last),'N4'];}
+    return out;
+  }
+  function autoFill(ship){
+    const owned={...ship.vos?.auto},patch={vos:{...ship.vos}};let changed=false;
+    for(const [k,[value,source]] of Object.entries(autoValues(ship))){
+      const now=String((shipKeys.includes(k)?ship[k]:ship.vos?.[k])??'').trim();
+      if(now&&owned[k]?.value!==now)continue;
+      if(now===value)continue;
+      if(shipKeys.includes(k))patch[k]=value;else patch.vos[k]=value;
+      owned[k]={value,source};changed=true;
+    }
+    if(!changed)return ship;
+    patch.vos.auto=owned;
+    return window.updateVosShip(ship.id,patch)?currentShip():ship;
+  }
+  window.vosStatementAuto={autoValues,autoFill};
   function openMain(){
     if(!data)return;
-    const ship=currentShip();
+    let ship=currentShip();
     if(!ship)return;
+    ship=autoFill(ship);
     setNavigation(true);panel.classList.add('book-open');home.setAttribute('aria-pressed','true');
     const title=el('div','','book-title');
-    title.append(el('h2','Vessel Operational Statement'),btn('Conferir pendências',status),btn('Voltar ao terno',close));
+    title.append(el('h2','Vessel Operational Statement'),btn('Conferir pendências',status),btn('Voltar ao terno',leave));
     const form=el('form','','book-form'),saved=el('span');
     function editable(name,fields){
       const box=el('section','','book-card');box.append(el('h4',name));
@@ -359,7 +505,14 @@
         if(type==='number'){input.step=1;input.min=0;input.max=9999999;}
         else input.maxLength=100;
         if(k==='name')input.required=true;
-        box.append(field(text,input));
+        const label=field(text,input),own=ship.vos?.auto?.[k];
+        if(own&&input.value&&own.value===input.value){
+          const tag=el('small',own.source==='N4'?'N4':'PRATICAGEM','book-auto'+(type==='datetime-local'?' on-date':''));
+          input.title='Preenchido automaticamente ('+own.source+'). Edite para fixar o seu valor.';
+          input.addEventListener('input',()=>tag.remove(),{once:true});
+          label.append(tag);
+        }
+        box.append(label);
       }
       form.append(box);
     }
@@ -388,7 +541,25 @@
     };
     const inputs=Object.fromEntries([...form.querySelectorAll('input')].map(n=>[n.name,n]));
     form.append(action);
-    form.oninput=()=>saved.textContent='Alterações ainda não salvas';
+    let dirty=false;
+    form.oninput=()=>{dirty=true;saved.textContent='Alterações ainda não salvas';};
+    function patchFor(current){
+      const patch={vos:{...current.vos},predicted:{}};
+      for(const [k,n] of Object.entries(inputs)){
+        const v=n.value.trim();
+        if(n.type==='number'){if(v)patch.predicted[k]=+v;}
+        else if(['name','berth','loa','side'].includes(k))patch[k]=v;
+        else patch.vos[k]=v;
+      }
+      if(!patch.name||patch.vos.C14&&patch.vos.C15&&patch.vos.C15<patch.vos.C14)return null;
+      if(!Object.keys(patch.predicted).length)patch.predicted=undefined;
+      return patch;
+    }
+    pendingBook={dirty:()=>dirty,save(){
+      const current=A.fleet().find(s=>s.id===ship.id),patch=current&&patchFor(current);
+      if(!patch||!window.updateVosShip(ship.id,patch))return false;
+      dirty=false;return true;
+    }};
     form.onsubmit=e=>{
       e.preventDefault();
       const current=currentShip();
@@ -405,6 +576,7 @@
       }
       if(!Object.keys(patch.predicted).length)patch.predicted=undefined;
       if(save(patch)){
+        dirty=false;
         if(patch.name!==ship.name){
           window.setGangPhraseContext({...window.getGangPhraseContext(),name:patch.name});openMain();return;
         }

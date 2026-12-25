@@ -38,7 +38,7 @@
       const rank=docked?0:/NO CANAL|EM MANOBRA/.test(c[10])?1:2;
       const label=rank===0?'Atracado':rank===1?'No canal':'Previsto';
       const time=date&&rank!==0?' · '+date[1]+'/'+date[2]+' '+(slot?.[0]||'a confirmar'):'';
-      arrivals.push({name,rank,when,berth:'0'+berth[1],side:c[docked?1:4],loa:docked?'':c[7],label:label+' · JBS '+berth[1]+time});
+      arrivals.push({name,rank,when,berth:'0'+berth[1],side:c[docked?1:4],loa:docked?'':c[7],berthed:docked&&date&&slot?when:null,label:label+' · JBS '+berth[1]+time});
     }
     if(!recognized&&!arrivals.length)throw Error('Tabela não reconhecida');
     const unique=new Map();
@@ -48,7 +48,13 @@
     return [...unique.values()];
   }
   const current=()=>Date.now()-stamp<30*60000;
-  window.vosJbs={parse,find:name=>current()?items.find(a=>a.name===name):undefined};
+  // lookup aceita consulta de até 2 dias: berço, bordo, LOA e atracação não mudam durante a estadia.
+  window.vosJbs={parse,find:name=>current()?items.find(a=>a.name===name):undefined,
+    lookup:name=>{
+      let saved;try{saved=JSON.parse(localStorage.getItem(cacheKey));}catch{}
+      if(!Array.isArray(saved?.items)||!(Date.now()-saved.stamp<48*3600000))return undefined;
+      return saved.items.find(a=>a.name===String(name||'').trim().toUpperCase());
+    }};
   function draw(){
     options.replaceChildren();list.replaceChildren();
     const names=new Set();

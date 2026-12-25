@@ -76,9 +76,13 @@
         if(t!=null&&first!=null)dates.push(W.firstDate(t,g.shift,first));
       }
     }
+    // Base vazia (sem navio e sem lançamentos): o REQUESTED que vem marcado no
+    // modelo e o D19 de exemplo não travam a escala. O 1º período é escolhido.
+    const fresh=!norm(main.values.C4)&&gangs.every(g=>!g||!g.busy.size&&!g.occupied.has('G7')&&!g.occupied.has('G8'));
+    if(fresh){for(const g of gangs)if(g)g.used=false;anchors.length=0;dates.length=0;}
     if(new Set(anchors).size>1)throw Error('Os ternos preenchidos começam em escalas diferentes. Confira D19 no Excel.');
-    const shift=anchors[0],date=dates[0]||W.firstDate(W.timestamp(main.values.C14,epoch),shift);
-    return {zip,wb,main,gangs,epoch,shift,date,ambiguous:new Set(dates).size>1};
+    const shift=anchors[0],date=fresh?undefined:dates[0]||W.firstDate(W.timestamp(main.values.C14,epoch),shift);
+    return {zip,wb,main,gangs,epoch,shift,date,fresh,ambiguous:new Set(dates).size>1};
   }
   function plan(book,ship,rows,date,shift,activate){
     const {main,gangs,epoch}=book;
@@ -295,7 +299,9 @@
       if(!rows.length)throw Error('Não há horários registrados para este navio.');
       if(reset){
         const origin=vessel.vos?.start;
-        const initial=Number.isFinite(origin)?window.vosAssistant.period(vessel.id,1,origin):rows[0];
+        // Base vazia: o 1º período é o primeiro período trabalhado por algum terno.
+        const fresh=!book.shift&&!norm(book.main.values.C4);
+        const initial=!fresh&&Number.isFinite(origin)?window.vosAssistant.period(vessel.id,1,origin):rows[0];
         shift.disabled=!!book.shift;shift.value=book.shift||initial.shift;
         date.value=book.date||(!book.shift||book.shift===initial.shift?initial.date:'');
         enable.checked=!book.shift;options.hidden=false;

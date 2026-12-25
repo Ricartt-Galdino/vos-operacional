@@ -92,6 +92,19 @@
     const change=timeline.changes?.filter(change=>change.time<=position.time).sort((a,b)=>b.time-a.time)[0];
     return change?change.equipment:(bases[key]?.equipment??timeline.initial??context?.equipment??'');
   }
+  // Hora sem guindaste: tampas e translado dependem do tipo (STS ou MHC). Usa o
+  // guindaste mais próximo do mesmo terno só para o cálculo e avisa para escolher.
+  function nearbyEquipment(key){
+    const position=equipmentPosition(key),timeline=position&&equipmentTimelines[position.group];
+    if(!timeline)return '';
+    let best='',gap=Infinity;
+    for(const c of timeline.changes||[]){
+      const d=Math.abs(c.time-position.time);
+      if(c.equipment&&kind({equipment:c.equipment})&&(d<gap||d===gap&&c.time>position.time)){best=c.equipment;gap=d;}
+    }
+    if(!best&&kind({equipment:timeline.initial}))best=timeline.initial;
+    return gap<=12*3600000||best===timeline.initial?best:'';
+  }
   // Chave da hora seguinte do mesmo terno (passa para a próxima escala e o próximo dia).
   function nextHourKey(key){
     const [id,gang,date,shift,hour]=JSON.parse(key);
@@ -148,7 +161,11 @@
   const format = minutes => String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
   function normalizeTime(value) {
     const text = String(value).trim();
+    // 8 → 00:08 · 45 → 00:45 · 105 → 01:05 · 0130 → 01:30 · 1h05 / 1.05 / 1,05 → 01:05
+    if (/^\d{3,4}$/.test(text)&&Number(text.slice(-2))<60) return format(Number(text.slice(0,-2))*60+Number(text.slice(-2)));
     if (/^\d+$/.test(text)) return format(Number(text));
+    const loose=/^(\d+)\s*[hH.,]\s*([0-5]?\d)?$/.exec(text);
+    if (loose) return format(Number(loose[1])*60+Number(loose[2]||0));
     const match = /^(\d+):([0-5]?\d)$/.exec(text);
     return match ? format(Number(match[1]) * 60 + Number(match[2])) : text;
   }
@@ -284,14 +301,14 @@
     label.className=timeFields.has(field)?'excel-time':counts.has(field)?'excel-count':field==='GUT'?'excel-locked-cell':'';
     const input=document.createElement('input');
     input.setAttribute('aria-label',field+(counts.has(field)?' quantidade':' tempo em HH:MM'));
-    input.pattern=counts.has(field)?'[0-9]+':'[0-9]+(?::[0-5][0-9])?';
+    input.pattern=counts.has(field)?'[0-9]+':'[0-9]+(?:[:hH.,][0-5]?[0-9]?)?';
     input.setCustomValidity('');
     if(field==='GUT'){input.disabled=true;input.className='excel-locked';input.title='Sem valor para esta operação';}
     if(counts.has(field))input.inputMode='numeric';
     input.oninput=()=>{
       if(input.readOnly)return;
       checkpoint(field);
-      if(timeFields.has(field))input.value=input.value.replace(/[^0-9:]/g,'');
+      if(timeFields.has(field))input.value=input.value.replace(/[^0-9:hH.,]/g,'');
       status.textContent='';
       const row=overrides[currentKey] ||= {};
       if(input.value||field==='GBM'&&activeTotal.gbm)row[field]=input.value;else delete row[field];
@@ -410,6 +427,8 @@
     context={...context,equipment:equipmentFor(context,key)};
     const saved=previewBasis||(inspect?(bases[key]||{rates,equipment:context.equipment}):basis(context,key,Boolean(text.trim()||Object.keys(overrides[key]||{}).length)));
     const usedRates=saved.rates,usedContext={...context,equipment:saved.equipment};
+    const near=!kind(usedContext)&&!kind(context)?nearbyEquipment(key):'';
+    if(near)usedContext.equipment=near;
     const current=units(text,total);
     const values={GBM:current.GBM,HCM:current.HCM,HLL:current.HLL};
     const initial=saved.importStart&&startUnits(saved.importStart);
@@ -438,6 +457,7 @@
       }
     }
     Object.defineProperty(values,'continued',{value:continued});
+    Object.defineProperty(values,'inferred',{value:near});
     return values;
   }
   function rowValue(field,key,automatic){
@@ -478,6 +498,7 @@
     if(totalMinutes>60)issues.push('Tempos somam '+totalMinutes+' min nesta hora (limite de 60 min)');
     if(equipmentMismatch)issues.push('Equipamento alterado: confira o cálculo salvo');
     if(total.unknown)issues.push('Quantidade não reconhecida em HCT ou WCH');
+    if(automatic.inferred&&hasData)issues.push('Hora sem guindaste · tempos calculados com o '+automatic.inferred.replace(/^([A-Z]+)(\d+)$/,'$1 $2')+' da hora vizinha. Escolha o guindaste.');
     const state=!hasData?'empty':issues.length?'review':!Object.keys(values).length&&!Object.keys(minutes).length?'draft':'ready';
     const details=inspect?{automatic,manual:{...overrides[key]},savedEquipment:bases[key]?.equipment,fromExcel:preview?Object.keys(preview.values||{}):[...counts,...timeFields].filter(field=>isSource(key,field))}:null;
     return {values,minutes,missingPhrases,missingTimes,invalid,divergences,totalMinutes,equipmentMismatch,equipment,hasData,issues,state,...details};
@@ -552,7 +573,25 @@
       if(currentKey===key&&!panel.closest('[hidden]'))(inputs[code]||cells[0]).scrollIntoView?.({behavior:'smooth',block:'nearest',inline:'center'});
     });
   }
-  window.vosExcel={render,hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
+  // Grava um campo de qualquer hora (colar bloco, apagar seleção). '' volta ao automático.
+  function setCell(key,field,value){
+    if(!fields.includes(field)||field==='_'||field==='GUT'||(!counts.has(field)&&!timeFields.has(field)))return false;
+    let text=String(value??'').trim();
+    if(timeFields.has(field)&&text){text=normalizeTime(text);if(timeMinutes(text)===null)return false;}
+    if(counts.has(field)&&text&&!/^\d+$/.test(text))return false;
+    const row=overrides[key]||={};
+    if(text||field==='GBM'&&key===currentKey&&activeTotal?.gbm)row[field]=text;else delete row[field];
+    if(!Object.keys(row).length)delete overrides[key];
+    const ctx={...activeContext,equipment:equipmentFor(activeContext,key)};
+    if(text)basis(ctx,key,true);
+    return true;
+  }
+  function commitCells(){
+    persist(rowKey,overrides);
+    if(currentKey&&activeContext)render(activeContext,currentKey,'',activeText,activeTotal,panel.parentElement);
+    window.dispatchEvent(new Event('vos-excel-edited'));
+  }
+  window.vosExcel={render,setCell,commitCells,timeMinutes,normalizeTime,sheetColumns:fields.slice(),hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
   window.vosExcel.importStart=importStart;
   // A description added in review can refer to moves already in the workbook.
   // Keep the imported baseline intact. Only subsequent new moves add to it.
@@ -613,6 +652,16 @@
     window.dispatchEvent(new Event('vos-rates-updated'));
     return ok;
   };
+  // Grava TROCA/SAIU/ENTROU em outra hora ou terno (par da alteração registrada).
+  window.vosExcel.saveMphFor=(context,key,mph)=>{
+    const ctx={...context,equipment:equipmentFor(context,key)};
+    bases[key]={...basis(ctx,key,true),mph};
+    const ok=persist(basisKey,bases);
+    if(!ok)accept(basisKey,read(basisKey));
+    window.dispatchEvent(new Event('vos-rates-updated'));
+    return ok;
+  };
+  window.vosExcel.nextHourKey=nextHourKey;
   window.vosExcel.isImported=key=>Boolean(bases[key]?.imported);
   window.vosExcel.copyFields=Object.fromEntries(groups.map(g=>[g.button.dataset.copyBlock,g.fields]));
   window.vosExcel.applyImport=(values,history,timelines)=>{

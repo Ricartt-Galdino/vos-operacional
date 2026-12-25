@@ -127,10 +127,11 @@
  .phrase-panel .vos-sheet .sheet-label span{font-size:9px}
 }
 @media(min-width:1200px) and (max-width:1630px){
- .phrase-panel .excel-panel .excel-blocks.vos-sheet{min-width:1060px;grid-template-columns:58px 32px 63px 94px repeat(7,minmax(0,1fr)) 40px repeat(12,minmax(0,1fr)) 46px 0}
+ .phrase-panel .excel-panel .excel-blocks.vos-sheet{min-width:1060px;grid-template-columns:58px 32px 63px 94px repeat(7,minmax(0,1fr)) 40px repeat(12,minmax(0,1fr)) 46px 44px}
  .phrase-panel .vos-sheet [data-field=CRANE]{left:90px}
  .phrase-panel .vos-sheet [data-field=DRIVER]{left:153px}
- .phrase-panel .vos-sheet [data-field=CHANGE]{display:none}
+ .phrase-panel .vos-sheet [data-field=CHANGE] button{padding:0 1px}
+ .phrase-panel .vos-sheet [data-field=CHANGE] button.change-set :is(b,small){font-size:9.5px;letter-spacing:0}
  .phrase-panel .vos-sheet .sheet-label span{font-size:9px;letter-spacing:-.25px;line-height:1.05}
  .phrase-panel .vos-sheet .excel-block .excel-block-heading{font-size:11px;padding:4px 6px}
  .phrase-panel .vos-sheet .excel-block .excel-block-heading button[data-copy-block]:not(.copy-success){font-size:11px;padding-inline:6px}
@@ -312,3 +313,35 @@
 
 /* Períodos: o cabeçalho das colunas só aparece quando há horas abertas. */
 .scale-table:not(:has(.scale-group>div:not(.book-period):not([hidden])))>.scale-label{display:none}
+/* Alteração de guindaste: explicação ao vivo e próximos passos */
+.change-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.change-form>:is(.change-crane,.change-preview),.change-form>label:nth-of-type(1),.change-form>label:nth-of-type(2){grid-column:1/-1}
+.change-form label[hidden]{display:none}
+.change-form>button{grid-column:3}
+.change-crane{margin:0;font-size:13px;color:#45535f}
+.change-crane b{color:#17222e}
+.change-preview{display:grid;gap:4px;font-size:13px;line-height:1.45;color:#17222e;background:#e7f0f7;border-left:3px solid #1d5a87;border-radius:0 6px 6px 0;padding:9px 12px}
+.change-preview:empty{display:none}
+.change-preview small{color:#45535f;font-size:12px}
+.change-preview.bad{background:#fbeceb;border-left-color:#b8362c;color:#9c2c23}
+.change-next{display:grid;gap:12px;padding-top:14px;min-width:min(440px,80vw)}
+.change-saved{margin:0;font-weight:600;color:#17643f}
+.change-steps{display:grid;gap:8px}
+.change-steps>div{font-size:13px;line-height:1.4}
+.change-steps .todo button{width:100%;text-align:left;padding:9px 12px;border:1px solid #b9cfe1;background:#fff;color:#174a70;border-radius:6px;font:600 13px/1.35 "Segoe UI",sans-serif;cursor:pointer}
+.change-steps .todo button:hover{border-color:#1d5a87;background:#f4f8fb}
+.change-steps .done{color:#17643f}
+.change-steps .note{color:#8a5300;background:#fbf1de;padding:8px 12px;border-radius:6px}
+.change-next .change-finish{justify-self:end;background:#1d5a87;color:#fff;border:0;border-radius:6px;padding:8px 16px;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
+.vos-sheet [data-field=CHANGE] button.change-empty{color:#98a3ae;font-size:14px;font-weight:400}
+.vos-sheet [data-field=CHANGE] button.change-empty:hover{color:#1d5a87}
+.vos-sheet [data-field=CHANGE] button.change-set{display:grid;align-content:center;gap:0;line-height:1.15}
+.vos-sheet [data-field=CHANGE] button.change-set b{font-size:10.5px;letter-spacing:.04em}
+.vos-sheet [data-field=CHANGE] button.change-set small{font-size:10.5px;font-weight:500;opacity:.8}
+.vos-sheet [data-field=CHANGE] button.change-saiu{color:#9c2c23}
+.vos-sheet [data-field=CHANGE] button.change-entrou{color:#17643f}
+.vos-sheet [data-field=CHANGE] button.change-troca{color:#174a70}
+/* Campo preenchido automaticamente no Resumo */
+.book-card label{position:relative}
+.book-auto{position:absolute;right:8px;top:50%;transform:translateY(-50%);font:600 9.5px/1.4 "Segoe UI",sans-serif;letter-spacing:.08em;color:#174a70;background:#e7f0f7;padding:1px 5px;border-radius:3px;pointer-events:none}
+.book-auto.on-date{right:34px}

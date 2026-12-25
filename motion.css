@@ -38,8 +38,9 @@ main{transition:margin-left var(--soft) var(--ease)}
 /* Rolagem: listas internas rolam suave; a página continua instantânea para os atalhos */
 .mph-chart,.safety-list{scroll-behavior:smooth;overscroll-behavior:contain}
 
-/* Menos trabalho de layout: períodos e cartões fora da tela só são desenhados quando aparecem */
-.period-past,.now-card{content-visibility:auto;contain-intrinsic-size:auto 240px}
+/* Menos trabalho de layout: cartões fora da tela só são desenhados quando aparecem.
+   (Os períodos ficam fora: a altura estimada mudava ao rolar e fazia a grade pular.) */
+.now-card{content-visibility:auto;contain-intrinsic-size:auto 240px}
 
 /* Quem prefere menos movimento não recebe animações */
 @media(prefers-reduced-motion:reduce){

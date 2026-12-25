@@ -515,3 +515,28 @@ body>header :is(select,input[type=date]){background-color:#20394e;border-color:#
 .vx-dialog button.vx-primary:hover{background:#184f75}
 .vx-dialog .vx-loose{margin-top:12px;border-top:1px solid #e3ebf2;padding-top:10px}
 .vx-dialog .vx-loose>summary{cursor:pointer;color:#2b5f86;font-weight:600;font-size:13px}
+/* Cabeçalho do MPH: hora · leitura · veredito único */
+.mph-head .mph-hour{font-weight:700;color:#1c384e;background:#eef3f7;border-radius:4px;padding:2px 6px}
+.mph-head .mph-reading{display:inline-flex;align-items:baseline;color:#30475d;font-weight:600}
+.mph-reading .mph-value{font-size:18px;line-height:1;font-weight:700;color:#173953;margin-right:3px}
+.mph-head .mph-goal{margin-left:0}
+.mph-minutes{color:#6b7885}
+.mph-verdict{display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:3px 8px;border-radius:5px;white-space:nowrap}
+.mph-verdict:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.mph-verdict.met{background:#e7f7ee;color:#106648}
+.mph-verdict.full{background:#e7f3fc;color:#165579}
+.mph-verdict:is(.partial,.low){background:#fff4de;color:#895011}
+.mph-verdict.idle{background:#f1f4f7;color:#6b7885}
+.mph-verdict.idle:before{display:none}
+.mph-head .mph-goals{margin-left:auto}
+/* Seleção de várias células */
+.vos-sheet .in-range{background:#d7e8f7 !important;box-shadow:inset 0 0 0 1px #4a86b8}
+.sheet-range-info{margin:4px 0 0;padding:3px 8px;font:12px/1.5 "Segoe UI",sans-serif;color:#174a70;background:#e7f0f7;border-radius:3px;display:inline-block}
+.sheet-range-info[hidden]{display:none}
+.n4-guide .gap-ok{background:#ecf7ef;color:#1d6a3a;border-color:#a8d8b6}
+/* Guindaste e operador: digita como as outras células, a setinha abre a lista */
+.vos-sheet .sheet-value:is([data-field=CRANE],[data-field=DRIVER]) input{width:100%;min-width:0;height:100%;padding:0 2px 0 4px;border:0;background:transparent;color:inherit;font:inherit;text-align:center;cursor:text;outline:none}
+.vos-sheet .sheet-value[data-field=DRIVER] input{font:600 11px "Segoe UI",sans-serif}
+.vos-sheet .sheet-value:is([data-field=CRANE],[data-field=DRIVER]) input:focus{box-shadow:inset 0 0 0 2px #2f6f9f;background:#fff}
+.vos-sheet .sheet-value:is([data-field=CRANE],[data-field=DRIVER]) input::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;margin:0;width:12px}
+.vos-sheet .sheet-value:is([data-field=CRANE],[data-field=DRIVER]) input:hover::-webkit-calendar-picker-indicator{opacity:1}

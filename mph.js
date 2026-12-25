@@ -30,12 +30,13 @@
       invalid?'Confira os valores':minutes<=0?'Sem tempo útil':'';
     return {target,moves,minutes,reason,value:reason?null:moves*60/minutes};
   }
-  const panel=el('section','','mph-panel'),head=el('div','','mph-head'),status=el('strong');
+  // Cabeçalho: hora · leitura (MPH x meta · minutos úteis) · um único veredito.
+  const panel=el('section','','mph-panel'),head=el('div','','mph-head'),status=el('strong','','mph-reading');
   const chart=el('div','','mph-chart'),adjust=btn('Ajustar hora',edit);
-  const legend=el('span','','mph-goal');
-  const gap=el('span','','mph-gap'),goals=btn('Metas do navio',showGoals);
-  const note=el('span','','mph-state');
-  head.append(el('b','MPH por hora'),status,gap,legend,note,goals); // 'Ajustar hora' removido do cabeçalho a pedido; o botão segue criado para o restante do código.
+  const hourChip=el('span','','mph-hour'),legend=el('span','','mph-goal'),useful=el('span','','mph-minutes');
+  const goals=btn('Metas do navio',showGoals);goals.classList.add('mph-goals');goals.title='Metas do navio · Ctrl+M';
+  const note=el('span','','mph-verdict');
+  head.append(el('b','MPH por hora'),hourChip,status,legend,useful,note,goals); // 'Ajustar hora' removido do cabeçalho a pedido; o botão segue criado para o restante do código.
   panel.append(head,chart);
   const dialog=el('dialog','','mph-dialog'),form=el('form');
   dialog.append(form);document.body.append(dialog);
@@ -43,9 +44,6 @@
   let totals;
   function remaining(p,extra=0){
     return Math.max(0,Math.ceil((p.minutes+extra)*p.target/60-p.moves-1e-9));
-  }
-  function message(n){
-    return n===0?'Meta atingida':n===1?'Falta 1 movimento':'Faltam '+n+' movimentos';
   }
   // PRODUCTION CALCULATOR C29/D29: sum AJ + AI and AL + AK by crane family.
   // The hourly GBM and HLL credits do not enter GROSS.
@@ -287,20 +285,34 @@
     const sig=JSON.stringify([current.key,current.target,points.map(p=>[p.time,p.row.equipment,p.moves,p.minutes,p.reason,p.row.minutes])]);
     if(signature===sig)return;
     signature=sig;
-    status.textContent=A.label(selected)+' · '+(current.reason||fmt.format(current.value)+' MPH · '+current.minutes+' min');
-    status.title=current.reason||fmt.format(current.moves)+' movimentos em '+current.minutes+' min';
-    gap.hidden=!!current.reason;
-    gap.textContent=current.reason?'':message(remaining(current));
-    gap.classList.toggle('reached',!remaining(current));
-    gap.title='Para a hora selecionada, mantendo o tempo registrado.';
-    legend.textContent=current.target?'Meta '+current.target:'Sem meta';
+    hourChip.textContent=A.label(selected);
+    status.replaceChildren();
+    status.hidden=legend.hidden=useful.hidden=!!current.reason;
+    if(!current.reason){
+      status.append(el('span',fmt.format(current.value),'mph-value'),document.createTextNode(' MPH'));
+      status.title=fmt.format(current.moves)+' movimentos em '+current.minutes+' min úteis';
+      legend.textContent='meta '+current.target;
+      legend.title='Linha tracejada no gráfico';
+      useful.textContent=current.minutes+' min';
+      useful.title='Tempo útil da hora: 60 min menos HLT, SFT, WTH, JDL e o tempo fora da escala.';
+    }
+    const missing=current.reason?0:remaining(current);
     const j=!current.reason&&justification({...current,stops:current.row.minutes});
-    note.hidden=!j||j.state==='met';
-    if(!note.hidden){
-      note.className='mph-state '+j.state;
-      note.textContent=verdict(j)+' · '+j.stopped+' min registrados'+(j.missingMinutes?' · '+j.missingMinutes+' min sem justificar':'');
-      note.title='Estimativa nesta hora · '+j.stopped+' min de paradas não dedutíveis. Veja a análise por guindaste em Metas do navio.';
-    }else note.className='mph-state';
+    const short=n=>n===1?'Falta 1 movimento':'Faltam '+n+' movimentos';
+    let tone,text,title;
+    if(current.reason){tone='idle';text=current.reason;title='';}
+    else if(!missing||!j||j.state==='met'){tone='met';text='Meta atingida';title=fmt.format(current.moves)+' movimentos · meta de '+current.target+' MPH.';}
+    else if(j.state==='full'){
+      tone='full';text=short(missing)+' · justificado';
+      title=j.stopped+' min de paradas registradas explicam a diferença.';
+    }else{
+      tone=j.state;text=short(missing)+' · justificar '+j.missingMinutes+' min';
+      title='Para '+current.target+' MPH nesta hora: '+missing+(missing===1?' movimento':' movimentos')+' a mais, ou mais '+j.missingMinutes+' min de paradas registradas (CMO, HCT, WCH…). '+
+        (j.stopped?'Já registrado: '+j.stopped+' min ('+Math.round(j.coverage*100)+'% da diferença).':'Nenhuma parada registrada nesta hora.');
+    }
+    note.className='mph-verdict '+tone;
+    note.textContent=text;
+    note.title=title?title+' Veja a análise completa em Metas do navio.':'';
     adjust.disabled=!current.row.hasData;
     chart.replaceChildren();
     if(!points.length){
@@ -339,5 +351,14 @@
     const active=chart.querySelector('[aria-current]');
     chart.scrollLeft=active?active.offsetLeft-(chart.clientWidth-active.offsetWidth)/2:chart.scrollWidth;
   }
-  window.vosMph={render,calculate,panel,gross,remaining,justification,edit};
+  window.vosMph={render,calculate,panel,gross,remaining,justification,edit,showGoals};
+  // Ctrl+M abre (ou fecha) as metas do navio selecionado.
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.key.toLowerCase()!=='m')return;
+    e.preventDefault();
+    if(dialog.open&&dialog.querySelector('#mph-title')){dialog.close();return;}
+    if(document.querySelector('dialog[open]'))return;
+    if(!window.vosAssistant.ship()){window.vosAssistant.notify?.('Selecione um navio para ver as metas.');return;}
+    showGoals();
+  });
 })();

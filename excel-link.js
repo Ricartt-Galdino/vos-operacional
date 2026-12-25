@@ -223,8 +223,11 @@
       body.append(el('p','Há lançamentos neste VOS. Importe os horários que faltam no site antes de continuar.'),read);
       if(!rows.length)return;
     }
+    // Nova operação: o 1º período (FIRST SHIFT) é o primeiro período em que algum
+    // terno trabalhou. Ternos que começaram depois entram no período deles,
+    // alinhados com os outros (ex.: 3º terno das 07x13 fica no SECOND SHIFT).
     const origin=ship.vos?.start;
-    const initial=imported||(Number.isFinite(origin)?P.period(ship.id,1,origin):rows[0]||window.getVosSchedule());
+    const initial=imported||(base&&rows[0]?rows[0]:Number.isFinite(origin)?P.period(ship.id,1,origin):rows[0]||window.getVosSchedule());
     const date=el('input'),shift=el('select'),pair=el('div','','xl-fields');
     date.type='date';date.value=imported?.date||book.date||initial.date;
     for(const n of [7,13,19,1])shift.append(new Option([n,(n+6)%24].map(v=>String(v).padStart(2,'0')+':00').join(' – '),n));
@@ -274,6 +277,9 @@
         if(dest&&!base&&!await matchesFile(dest,source))throw Error('O arquivo mudou durante a leitura. Abra a versão atual.');
         if((await read(ship.id))?.revision!==previous)throw Error('O vínculo mudou. Abra a planilha novamente.');
         await remember({...link,name,handle:dest,source:dest?null:source});
+        // Mantém os 16 períodos do site iguais aos da planilha nova.
+        const begin=A.stamp({date:link.date,shift:link.shift,hour:0}),fresh=byId(vessel.id);
+        if(base&&fresh&&Number.isFinite(begin)&&fresh.vos?.start!==begin)window.updateVosShip(fresh.id,{vos:{...fresh.vos,start:begin}});
         if(link.saved&&!link.warnings)window.vosLaunch.written(model.rows);
         box.close();P.notify(vessel.name+' · '+(dest?'Excel vinculado. Use Ctrl+S para salvar.':'Planilha vinculada em modo cópia.'));
       }catch(e){if(e.name!=='AbortError')warn(problem(e));}

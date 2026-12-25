@@ -622,7 +622,7 @@
       const {date,shift,hour,gang}=record;
       window.openGangPhrases({id:ship.id,name:ship.name,gang,equipment:ship.equipment?.[gang-1]||''});
       if(date!==phraseDate||shift!==phraseShift||hour!==phraseHour)switchHour(date,shift,hour);
-      if(field==='equipment'){(document.querySelector('.sheet-value.is-active select')||equipmentPicker).focus();return;}
+      if(field==='equipment'){(document.querySelector('.sheet-value[data-field=CRANE].is-active input')||equipmentPicker).focus();return;}
       if(!field&&!code)return;
       if(code){reviewCode=code;reviewKey=contextKey();refreshPhraseHighlight();}
       const mark=phraseHighlight.querySelector('mark');

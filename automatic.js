@@ -237,6 +237,24 @@
       return ['HCT: '+(a.opening?'Abertura':'Fechamento')+' de '+a.qty+(a.qty==='1'?' tampa':' tampas')+' bay '+a.bay+'.'];
     });
   }
+  // Tempo digitado na prévia (CMO, HCT) vira ajuste manual da hora.
+  // Aceita minutos ("5") ou hh:mm ("00:05"), até 60 min.
+  function toTime(value){
+    const text=String(value??'').trim();let minutes;
+    if(/^\d{1,2}$/.test(text))minutes=Number(text);
+    else{const m=/^(\d{1,2}):([0-5]\d)$/.exec(text);if(!m)return null;minutes=Number(m[1])*60+Number(m[2]);}
+    return minutes>60?null:String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+  }
+  function times(g){
+    const codes=new Set(phrases(g).map(line=>line.split(':')[0])),out={};
+    for(const [code,value] of Object.entries(g.times||{})){
+      if(!codes.has(code))continue;
+      const time=toTime(value);
+      if(time===null)throw Error(P.name(g.r)+' · confira o tempo de '+code+' (minutos ou hh:mm, até 60 min).');
+      out[code]=time;
+    }
+    return out;
+  }
   // Restrict equipment substitutions to the chosen hours, keeping later assignments.
   function linkHours(ship,d,chosen){
     const slots=new Map();
@@ -285,6 +303,8 @@
       }
       d.bases[k]={...d.bases[k],rates:g.rates,equipment:g.eq};
       if(lines.length)d.texts[k]=remarks(g,lines);
+      const fixed=times(g);
+      if(Object.keys(fixed).length)d.values[k]={...d.values[k],...fixed};
       if(g.setStart&&g.start){
         const prefs=d.analysis[ship.id]??={};
         (prefs.positions??={})[g.eq]??=g.start;
@@ -544,6 +564,7 @@
         const selected=groups.filter(changed);
         const added=selected.reduce((n,g)=>n+g.added,0);
         const lines=selected.flatMap(phrases);
+        selected.forEach(times);
         total.textContent=ship.name+' · '+equipment(active.eq)+' · '+added+' movimentos novos · '+lines.length+' frases';
         submit.disabled=!selected.length;
         submit.textContent=selected.length?'Aplicar '+selected.length+(selected.length===1?' linha':' linhas')+' no VOS':'Sem alterações';
@@ -622,15 +643,44 @@
             if(lines.length){
               const text=remarks(g,lines),all=R.summarizeOccurrences(text);
               const row=E.previewOperations({id:ship.id,gang:g.r.gang,equipment:g.eq},g.r.key,text,all);
-              const values=[];
-              if(all.moves)values.push('CMO '+(row.CMO||'manual'));
-              if(all.opened+all.closed)values.push('HCM '+row.HCM+' · HCT '+(row.HCT||'manual'));
-              if(values.length)output.append(el('strong',values.join('  ·  ')));
-              if(['HCT','CMO','HCM'].some(key=>g.values[key]!=null))output.append(el('div','Ajustes já lançados serão mantidos.','af-warn'));
+              const edits=el('div','','af-times');
+              if(all.moves)edits.append(timeField('CMO',row.CMO));
+              if(all.opened+all.closed)edits.append(el('span','HCM '+row.HCM,'af-time-count'),timeField('HCT',row.HCT));
+              if(edits.childElementCount)output.append(edits);
+              if(['HCT','CMO','HCM'].some(key=>g.values[key]!=null&&!g.times?.[key]))output.append(el('div','Ajustes já lançados serão mantidos.','af-warn'));
             }
           }catch(e){output.textContent=e.message;}
         }
         if(!initial)refresh();
+      }
+      // Campo de tempo editável. Vazio ou igual ao calculado volta ao automático.
+      function timeField(code,calculated){
+        const auto=toTime(calculated)||'';
+        const box=el('div','','af-time'),input=el('input');
+        input.type='text';input.inputMode='numeric';input.maxLength=5;input.placeholder=auto||'hh:mm';
+        input.setAttribute('aria-label','Tempo de '+code+' · '+P.name(g.r));
+        input.title='Minutos ou hh:mm. Apague para voltar ao calculado.';
+        const edited=()=>Object.hasOwn(g.times||{},code);
+        input.value=edited()?(toTime(g.times[code])||g.times[code]):auto;
+        const reset=btn(auto?'Voltar a '+auto:'Limpar',()=>{delete g.times[code];input.value=auto;sync();refresh();},'af-reset');
+        reset.title='Voltar ao tempo calculado';
+        function sync(){
+          const text=input.value.trim();
+          box.classList.toggle('af-edited',edited());
+          box.classList.toggle('af-invalid',!!text&&toTime(text)===null);
+          reset.hidden=!edited();
+        }
+        input.oninput=()=>{
+          const text=input.value.trim();g.times??={};
+          if(!text||toTime(text)===auto)delete g.times[code];else g.times[code]=text;
+          sync();
+          if(!text||toTime(text)!==null)refresh();
+        };
+        input.onchange=()=>{refresh();};
+        input.onblur=()=>{const time=toTime(input.value);if(time){input.value=time;if(edited())g.times[code]=time;}else if(!input.value.trim())input.value=auto;sync();};
+        input.onkeydown=e=>{if(e.key==='Enter')input.blur();};
+        box.append(el('span',code),input,reset);sync();
+        return box;
       }
       grid.append(row);update(true);
     }

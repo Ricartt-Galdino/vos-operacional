@@ -37,7 +37,8 @@
   const remarkContext=el('span');
   remark.append(el('strong','Observações'),remarkContext,$('phrase-copy'));
   crew.querySelector('.pa-tools').before(remark);
-  let grid,active;
+  let grid,active,range=null,lastStates=null;
+  const rangeInfo=el('div','','sheet-range-info');rangeInfo.hidden=true;rangeInfo.setAttribute('role','status');
   const headings=new Map(), shortcuts=$('phrase-buttons');
   const extra=el('details','','other-occurrences');
   shortcuts.before(extra);
@@ -107,7 +108,84 @@
       hours.children[index].focus({preventScroll:true});
     }
   }
+  const craneList=el('datalist'),driverList=el('datalist');craneList.id='sheet-crane-list';driverList.id='sheet-driver-list';
+  for(const eq of E.equipmentOptions.filter(Boolean))craneList.append(new Option(pretty(eq),pretty(eq)));
+  document.body.append(craneList,driverList);
+  // gang-hours.js carrega depois deste arquivo: a lista de operadores é preenchida ao montar a grade.
+  function fillDrivers(){if(!driverList.options.length)for(const name of window.gangHours?.drivers||[])driverList.append(new Option(name,name));}
+  const optionsFor=code=>[...(code==='CRANE'?craneList:driverList).options].map(o=>o.value);
+  // "sts1", "STS 01", "mhc5" → STS01 / MHC05. Vazio ou "—" tira o guindaste.
+  function craneCode(text){
+    const t=String(text).trim();
+    if(!t||t==='—'||t==='-')return '';
+    const m=/^(STS|MHC)\s*0*(\d{1,2})$/i.exec(t);
+    const eq=m?m[1].toUpperCase()+String(m[2]).padStart(2,'0'):null;
+    return eq&&E.equipmentOptions.includes(eq)?eq:null;
+  }
+  function commitPicker(node,i,code){
+    const slot={...window.getGangPhraseContext(),...window.getVosSchedule(),hour:i};
+    if(code==='CRANE'){
+      const eq=craneCode(node.value),current=lastStates?.[i]?.equipment||'';
+      if(eq===null){
+        node.value=pretty(current).replace('—','');
+        window.vosAssistant?.notify?.('Guindaste não reconhecido. Use '+E.equipmentOptions.filter(Boolean).map(pretty).join(', ')+'.');return;
+      }
+      node.value=eq?pretty(eq):'';
+      if(eq===current)return;
+      if(i!==active)hours.children[i].click();
+      const control=$('hour-equipment');
+      control.value=eq;control.dispatchEvent(new Event('change'));
+      node.value=control.value?pretty(control.value):'';
+    }else{
+      const name=node.value.trim().replace(/\s+/g,' ');
+      node.value=name;
+      if(name===window.gangHours.driverAt(slot))return;
+      if(name&&!optionsFor('DRIVER').includes(name))driverList.append(new Option(name,name));
+      if(i!==active)hours.children[i].click();
+      window.gangHours.setDriver(slot,name);
+    }
+  }
+  // Foca o seletor (guindaste/operador) de uma hora, trocando de hora se preciso.
+  function picker(index,code){
+    if(index<0||index>5)return;
+    if(index!==active){
+      if(grid.contains(document.activeElement))document.activeElement.blur();
+      hours.children[index].click();
+    }
+    const node=rows[index]?.get(code)?.querySelector('input');
+    if(node){node.focus({preventScroll:true});node.select();node.scrollIntoView?.({block:'nearest',inline:'nearest'});}
+  }
+  // Setas andam pela grade como nas outras células. Alt+↓ (ou a setinha) abre a lista.
+  function pickerKeys(node,i,code){
+    node.addEventListener('keydown',event=>{
+      if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='d'){
+        event.preventDefault();
+        const above=i>0&&rows[i-1]?.get(code)?.querySelector('input')?.value;
+        if(!above){window.vosAssistant?.notify?.(i?'A hora de cima está vazia nesta coluna.':'Primeira hora da escala · não há hora acima.');return;}
+        node.value=above;commitPicker(node,i,code);node.select();
+        return;
+      }
+      if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey)return;
+      const {key,shiftKey}=event;
+      if(key==='Escape'){node.value=node.dataset.before??node.value;node.select();return;}
+      if(key==='ArrowUp'||key==='ArrowDown'||key==='Enter'){
+        event.preventDefault();
+        if(key==='Enter')commitPicker(node,i,code);
+        picker(i+(key==='ArrowUp'||key==='Enter'&&shiftKey?-1:1),code);
+        return;
+      }
+      if(key==='ArrowLeft'||key==='ArrowRight'){
+        const left=key==='ArrowLeft',a=node.selectionStart,b=node.selectionEnd,n=node.value.length;
+        const all=a===0&&b===n,edge=a==null||(left?a===0&&b===0:a===n&&b===n);
+        if(!all&&!edge)return;
+        if(left&&code==='CRANE')return;
+        event.preventDefault();
+        if(left)picker(i,'CRANE');else code==='CRANE'?picker(i,'DRIVER'):select(i,fields[0]);
+      }
+    });
+  }
   function mount(panel){
+    fillDrivers();
     schedule.after(panel);
     grid=panel.querySelector('.excel-blocks');
     const scroll=el('div','','sheet-scroll');
@@ -138,7 +216,7 @@
     for(const [index,field] of columns.entries()){
       const label=el('div','','sheet-label');label.dataset.field=field;
       label.style.gridColumn=index+1;
-      label.title=E.descriptions[field]||labelFor(field);
+      label.title=field==='TOTAL'?'Total de paradas: soma de CMO a OTH, como na coluna TOTAL do VOS no Excel. HCT e HLT ficam fora.':E.descriptions[field]||labelFor(field);
       label.append(el('strong',field),el('span',labelFor(field)));
       if(fields.includes(field))setupHeading(label,field);
       if(field==='REQ'){
@@ -166,7 +244,9 @@
       const heading=grid.querySelector('.sheet-label[data-field="'+code+'"]');
       input.addEventListener('focus',()=>heading.classList.add('editing'));
       input.addEventListener('blur',()=>heading.classList.remove('editing'));
+      input.addEventListener('paste',event=>pasteBlock(event,code));
       input.addEventListener('keydown',event=>{
+        if(gridKeys(event,input,index,code))return;
         if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey)return;
         const {key,shiftKey}=event;
         if(['ArrowUp','ArrowDown','Enter'].includes(key)){
@@ -176,43 +256,119 @@
         }else if(key==='Tab'){
           const next=fields[index+(shiftKey?-1:1)];
           if(next){event.preventDefault();select(active,next);}
+        }else if(key==='ArrowLeft'||key==='ArrowRight'){
+          // Como no Excel: anda de célula quando o texto está todo selecionado ou o cursor está na borda.
+          const left=key==='ArrowLeft',a=input.selectionStart,b=input.selectionEnd,n=input.value.length;
+          const all=a===0&&b===n,edge=a==null||(left?a===0&&b===0:a===n&&b===n);
+          if(!all&&!edge)return;
+          const next=fields[index+(left?-1:1)];
+          if(next){event.preventDefault();select(active,next);}
+          else if(left){event.preventDefault();picker(active,'DRIVER');}
         }
       });
     }
+    // ---- Seleção (Shift+setas), apagar, Ctrl+D, Ctrl+C e colar bloco do Excel ----
+    const keyFor=i=>window.vosAnalysis.keyOf({...window.getGangPhraseContext(),...window.getVosSchedule(),hour:i});
+    const notify=m=>window.vosAssistant?.notify?.(m);
+    const isTime=code=>window.vosExcel.timeMinutes&&!['LOAD','DISCH','GBM','HCM','HLL'].includes(code);
+    const valueAt=(i,code)=>{const r=lastStates?.[i];if(!r)return '';const v=r.values[code]??(r.minutes[code]!=null?time(r.minutes[code]):'');return v==null?'':String(v);};
+    const bounds=()=>range&&{r0:Math.min(range.row,range.toRow),r1:Math.max(range.row,range.toRow),c0:Math.min(range.col,range.toCol),c1:Math.max(range.col,range.toCol)};
+    function clearRange(){range=null;paintRange();}
+    function paintRange(){
+      grid.querySelectorAll('.in-range').forEach(n=>n.classList.remove('in-range'));
+      const b=bounds();
+      if(!b||b.r0===b.r1&&b.c0===b.c1){rangeInfo.hidden=true;return;}
+      let n=0,count=0,minutes=0,timed=0;
+      for(let r=b.r0;r<=b.r1;r++)for(let c=b.c0;c<=b.c1;c++){
+        const code=fields[c];n++;
+        (r===active?inputs.get(code):rows[r].get(code))?.classList.add('in-range');
+        const st=lastStates?.[r];if(!st)continue;
+        if(st.minutes[code]!=null){minutes+=st.minutes[code];timed++;}
+        else if(typeof st.values[code]==='number')count+=st.values[code];
+      }
+      rangeInfo.textContent=n+' células'+(count?' · soma '+count:'')+(timed?' · tempo '+time(minutes):'')+' · Delete apaga · Ctrl+C copia · Ctrl+D repete de cima';
+      rangeInfo.hidden=false;
+    }
+    function eachCell(fn){const b=bounds();for(let r=b.r0;r<=b.r1;r++)for(let c=b.c0;c<=b.c1;c++)fn(r,fields[c],c);}
+    function gridKeys(event,input,index,code){
+      const {key,shiftKey}=event,ctrl=event.ctrlKey||event.metaKey;
+      if(event.isComposing||event.altKey)return false;
+      const arrows={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+      if(shiftKey&&!ctrl&&arrows[key]){
+        event.preventDefault();
+        if(!range)range={row:active,col:index,toRow:active,toCol:index};
+        range.toRow=Math.max(0,Math.min(5,range.toRow+arrows[key][0]));
+        range.toCol=Math.max(0,Math.min(fields.length-1,range.toCol+arrows[key][1]));
+        paintRange();return true;
+      }
+      const multi=range&&bounds()&&(bounds().r0!==bounds().r1||bounds().c0!==bounds().c1);
+      if(multi&&!ctrl&&(key==='Delete'||key==='Backspace')){
+        event.preventDefault();
+        let n=0;eachCell((r,f)=>{if(window.vosExcel.setCell(keyFor(r),f,''))n++;});
+        window.vosExcel.commitCells();clearRange();
+        notify(n+' células apagadas · os tempos automáticos voltam · Ctrl+Z desfaz');return true;
+      }
+      if(multi&&ctrl&&key.toLowerCase()==='c'){
+        event.preventDefault();
+        const b=bounds(),lines=[];
+        for(let r=b.r0;r<=b.r1;r++){const line=[];for(let c=b.c0;c<=b.c1;c++)line.push(valueAt(r,fields[c]));lines.push(line.join('\t'));}
+        navigator.clipboard?.writeText(lines.join('\r\n')).then(()=>notify('Células copiadas'),()=>notify('O navegador não deixou copiar.'));
+        return true;
+      }
+      if(ctrl&&!shiftKey&&key.toLowerCase()==='d'){
+        event.preventDefault();
+        if(multi){
+          const b=bounds();let n=0;
+          eachCell((r,f)=>{if(r>b.r0&&window.vosExcel.setCell(keyFor(r),f,valueAt(b.r0,f)))n++;});
+          window.vosExcel.commitCells();clearRange();notify(n?'Valores de cima repetidos':'Selecione mais de uma hora para repetir.');
+        }else if(active>0){
+          const v=valueAt(active-1,code);
+          input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));input.select();
+          if(!v)notify('A hora de cima está vazia nesta coluna.');
+        }else notify('Primeira hora da escala · não há hora acima.');
+        return true;
+      }
+      if(range&&!shiftKey&&key!=='Shift'&&key!=='Control'&&key!=='Meta')clearRange();
+      return false;
+    }
+    // Cola um bloco copiado do Excel (várias células) a partir da célula atual,
+    // na mesma ordem de colunas do VOS (K:AE). Células vazias não apagam nada.
+    function pasteBlock(event,code){
+      const text=event.clipboardData?.getData('text/plain')||'';
+      if(!/[\t\n]/.test(text.replace(/[\r\n]+$/,'')))return;
+      event.preventDefault();
+      const cols=window.vosExcel.sheetColumns,start=cols.indexOf(code);
+      const lines=text.replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t'));
+      let ok=0,bad=[],over=0;
+      lines.forEach((cells,i)=>{
+        const hour=active+i;
+        if(hour>5){if(cells.some(c=>c.trim()))over++;return;}
+        cells.forEach((v,j)=>{
+          const col=cols[start+j];v=v.trim();
+          if(!v||!col||col==='GUT'||col==='_')return;
+          if(window.vosExcel.setCell(keyFor(hour),col,v))ok++;else bad.push(col+' '+v);
+        });
+      });
+      window.vosExcel.commitCells();
+      notify(ok+(ok===1?' valor colado':' valores colados')+(bad.length?' · ignorados: '+bad.slice(0,4).join(', '):'')+(over?' · '+over+' linha(s) além da última hora':'')+' · Ctrl+Z desfaz');
+    }
+    grid.after(rangeInfo);
     for(let i=0;i<6;i++){
       const cells=new Map();
       for(let j=2;j<columns.length;j++){
         const code=columns[j],cell=el('div','','sheet-value');
         cell.style.gridArea=(i+3)+' / '+(j+1);
         cell.dataset.field=code;cell.dataset.row=i;
-        if(code==='CRANE'){
-          const picker=el('select');
-          for(const eq of E.equipmentOptions)picker.append(new Option(eq?pretty(eq):'—',eq));
-          picker.onchange=()=>{
-            const value=picker.value;
-            if(i!==active)hours.children[i].click();
-            const control=$('hour-equipment');
-            control.value=value;
-            control.dispatchEvent(new Event('change'));
-            picker.value=control.value;
-          };
-          cell.append(picker);
-        }else if(code==='DRIVER'){
-          const picker=el('select');
-          picker.append(new Option('—',''));
-          for(const name of window.gangHours.drivers)picker.append(new Option(name,name));
-          picker.append(new Option('+ Outro operador','__new'));
-          picker.onchange=()=>{
-            const name=picker.value;
-            if(i!==active)hours.children[i].click();
-            const slot={...window.getGangPhraseContext(),...window.getVosSchedule(),hour:i};
-            if(name==='__new'){
-              picker.value=window.gangHours.driverAt(slot);
-              window.vosStatement.operator(slot);return;
-            }
-            window.gangHours.setDriver(slot,name);
-          };
-          cell.append(picker);
+        if(code==='CRANE'||code==='DRIVER'){
+          // Clicou, digita (como as outras células). A setinha mostra a lista.
+          const picker=el('input');picker.type='text';picker.autocomplete='off';picker.spellcheck=false;
+          picker.setAttribute('list',code==='CRANE'?'sheet-crane-list':'sheet-driver-list');
+          picker.placeholder='—';picker.maxLength=64;picker.dataset.picker=code;
+          picker.addEventListener('focus',()=>{picker.dataset.before=picker.value;picker.select();});
+          picker.addEventListener('change',()=>commitPicker(picker,i,code));
+          // Escolher na lista grava na hora (o valor bate exatamente com uma opção).
+          picker.addEventListener('input',()=>{if(optionsFor(code).includes(picker.value))commitPicker(picker,i,code);});
+          pickerKeys(picker,i,code);cell.append(picker);
         }else if(code==='CHANGE'){
           const change=el('button');change.type='button';
           change.onclick=()=>{select(i);window.vosStatement.change();};
@@ -225,7 +381,7 @@
     const controls=el('div','','sheet-actions');
     $('summary-drawer').append(controls);
     controls.append(panel.querySelector('.excel-recalculate'));
-    $('summary-drawer').append(el('span','Atalhos na grade · Enter ↓  ·  Shift + Enter ↑  ·  Tab →  ·  Alt + ← → hora  ·  Alt + 1 a 5 terno  ·  Alt + P próxima pendência','sheet-hint'));
+    $('summary-drawer').append(el('span','Atalhos na grade · Setas andam  ·  Shift+setas selecionam  ·  Ctrl+D repete de cima  ·  Ctrl+V cola do Excel  ·  Ctrl+Z desfaz  ·  Ctrl+Y refaz  ·  Ctrl+M metas  ·  Enter ↓  ·  Shift + Enter ↑  ·  Tab →  ·  Alt + ← → hora  ·  Alt + 1 a 5 terno  ·  Alt + P próxima pendência','sheet-hint'));
   }
   function sheetData(states,slot,requested){
     const summary={TOTAL:0};
@@ -269,6 +425,8 @@
     const panel=crew.querySelector('.excel-panel');
     if(!states||!panel)return;
     if(!grid)mount(panel);
+    lastStates=states;
+    if(active!==window.getVosSchedule().hour&&range)range=null;
     active=window.getVosSchedule().hour;
     tick();
     period.value=String(window.getVosSchedule().shift);
@@ -292,12 +450,24 @@
           cell.classList.toggle('is-active',selected);
           if(code==='DRIVER'){
             const picker=cell.firstChild,name=window.gangHours.driverAt({...slot,hour:r.index});
-            if(name&&![...picker.options].some(o=>o.value===name))picker.append(new Option(name,name));
-            picker.value=name;picker.setAttribute('aria-label','Operador '+r.label);
+            if(name&&!optionsFor('DRIVER').includes(name))driverList.append(new Option(name,name));
+            if(document.activeElement!==picker)picker.value=name;picker.setAttribute('aria-label','Operador '+r.label);
             cell.classList.toggle('missing-driver',requested&&r.hasData&&!!r.equipment&&!name);
           }else if(code==='CHANGE'){
-            cell.firstChild.textContent=adjust.change||'+ Troca';
-            cell.firstChild.title='Troca, entrada ou saída · '+r.label;
+            // Mostra o que houve e a hora; vazio fica só um "+" discreto.
+            const b=cell.firstChild,kind=adjust.change;
+            if(kind){
+              const m=Number.isFinite(adjust.changeMinute)?(parseInt(r.label,10)*60+adjust.changeMinute)%1440:null;
+              const at=m==null?'sem hora':String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+              const name=document.createElement('b'),when=document.createElement('small');
+              name.textContent=kind;when.textContent=at;b.replaceChildren(name,when);
+              b.className='change-set change-'+kind.toLowerCase();
+              b.title=kind+' às '+at+(kind==='TROCA'&&adjust.second?' · '+r.equipment+' → '+adjust.second:'')+' · clique para editar';
+            }else{
+              b.textContent='+';b.className='change-empty';
+              b.title='Registrar TROCA, SAIU ou ENTROU de guindaste · '+r.label;
+            }
+            b.setAttribute('aria-label',b.title);
           }else cell.textContent=gut?time(gut):'';
           continue;
         }
@@ -318,7 +488,7 @@
           r.invalid.includes(code)||missing?'!':r.values[code]??time(r.minutes[code]);
         if(code==='CRANE'){
           const picker=cell.firstChild;
-          picker.value=r.equipment||'';
+          if(document.activeElement!==picker)picker.value=r.equipment?pretty(r.equipment):'';
           picker.setAttribute('aria-label','Guindaste em '+r.label);
         }else if(cell.textContent!==String(shown))cell.textContent=shown;
         const help=missing?'Falta tempo':r.invalid.includes(code)?'Valor inválido':r.missingPhrases.includes(code)?'Falta frase':shown;
@@ -333,5 +503,6 @@
       if(cell.textContent!==String(shown))cell.textContent=shown;
     }
   }
+  window.addEventListener('vos-progress-updated',()=>{if(grid&&!range)grid.querySelectorAll('.in-range').forEach(n=>n.classList.remove('in-range'));});
   window.addEventListener('vos-progress-updated',e=>render(e.detail?.states));
 })();

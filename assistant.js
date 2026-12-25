@@ -93,7 +93,9 @@
       guidance.append(close);
     }
     for(const item of movementGaps(records,r.id).filter(g=>g.r.key===r.key)){
-      const gap=btn(hhmm(item.a)+'–'+hhmm(item.b)+' · '+(item.b-item.a)/minute+' min sem movimentos',()=>stopDialog('',false,item),'gap-check');
+      const length=(item.b-item.a)/minute,j=item.justified||0;
+      const tail=!j?'':j>=length?' · justificado':' · '+j+' justificado'+(j>1?'s':'')+' · falta'+(length-j>1?'m ':' ')+(length-j);
+      const gap=btn(hhmm(item.a)+'–'+hhmm(item.b)+' · '+length+' min sem movimentos'+tail,()=>stopDialog('',false,item),'gap-check'+(j>=length?' gap-ok':''));
       gap.title=item.detail;guidance.append(gap);
     }
   }
@@ -111,7 +113,7 @@
     localStorage.setItem(gapKey(id),JSON.stringify(values));
   }
   function movementGaps(records,id){
-    const result=[],resolve=A.bayFor(id),last=new Map();
+    const result=[],resolve=A.bayFor(id),last=new Map(),budget=new Map();
     for(const r of records){
       if(!r.equipment||!r.n4?.length||r.n4.some(e=>e.eq!==r.equipment)){
         last.delete(r.gang);continue;
@@ -148,10 +150,17 @@
         const remaining=(end-start)/minute-offsets.reduce((sum,c)=>sum+times.get(c),0);
         const hint=offsets.length&&remaining>=0?'Se '+offsets.join(' e ')+(offsets.length===1?' ocorreu':' ocorreram')+
           ' nesse intervalo, '+(remaining===1?'resta ':'restam ')+remaining+' min para conferir.':'';
+        // Tempo já lançado nas horas envolvidas conta como justificativa, sem usar
+        // o mesmo minuto em duas lacunas.
+        const pool=rows.map(x=>x.key).join('|');
+        if(!budget.has(pool))budget.set(pool,[...times.values()].reduce((n,v)=>n+v,0));
         let cursor=start;
         function add(a,b){
           const key=JSON.stringify([r.key,r.equipment,a,b]);
-          if(b>a&&!dismissed.has(key))result.push({r,a,b,id:key,detail,from,to,hint});
+          if(!(b>a)||dismissed.has(key))return;
+          const length=(b-a)/minute,justified=Math.min(length,budget.get(pool));
+          budget.set(pool,budget.get(pool)-justified);
+          result.push({r,a,b,id:key,detail,from,to,hint,justified});
         }
         for(const [x,y] of cuts.sort((l,h)=>l[0]-h[0])){
           if(y<=cursor||x>=end)continue;

@@ -74,15 +74,16 @@
   };
   const footer=el('button','','period-plus'),collapsed=new Set(),remember=new Map();
   footer.type='button';
-  let signature='',last='',editing='';
+  let signature='',last='',editing='',jumpTo='';
   function open(t,index,field){
     const p=period(t);
+    jumpTo=String(t);
     R.switchHour(p.date,p.shift,index??remember.get(editing+'@'+t)??0);
-    live.scrollIntoView?.({block:'nearest'});
+    jumpTo='';
     if(!field)return;
     const hour=window.getVosSchedule().hour;
-    const control=field==='REQ'?live.querySelector('.req-select'):live.querySelector('.sheet-value[data-row="'+hour+'"][data-field="'+field+'"] select');
-    if(control){control.focus();try{control.showPicker?.();}catch{}}
+    const control=field==='REQ'?live.querySelector('.req-select'):live.querySelector('.sheet-value[data-row="'+hour+'"][data-field="'+field+'"] :is(select,input)');
+    if(control){control.focus({preventScroll:true});control.select?.();}
     else if(field==='CHANGE')window.vosStatement.change();
     else window.vosPeriodSheet.select(hour,field);
   }
@@ -309,7 +310,82 @@
   // desenham só o último estado. A primeira montagem continua imediata.
   const deferPaint=typeof requestAnimationFrame==='function'&&!/jsdom/i.test(navigator.userAgent||'');
   let pendingStates=null,frame=0;
+  // Troca de período: a grade e a lista de períodos mudam no mesmo quadro. A grade
+  // aparece onde estava o período clicado (ou fica onde estava) e os outros
+  // períodos deslizam até a nova posição, sem salto.
+  function positions(){
+    const map=new Map();
+    for(const sec of list.querySelectorAll('.period-past')){
+      const t=sec.querySelector('.period-preview')?.dataset.time;
+      if(t)map.set(t,sec.getBoundingClientRect().top);
+    }
+    const old=last.split('@')[1];
+    if(old)map.set('live:'+old,live.getBoundingClientRect().top);
+    return map;
+  }
+  // Blocos acima (MPH, faixas de status) ainda podem mudar de altura nos quadros
+  // seguintes: mantém a grade no lugar por meio segundo, corrigindo antes de pintar.
+  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let holds=0;
+  function holdAt(anchor){
+    if(!deferPaint)return;
+    const until=performance.now()+500;let stop=false,frames=0;
+    // A ancoragem de rolagem do navegador brigaria com esta correção: fica desligada só agora.
+    const root=document.documentElement;root.style.overflowAnchor='none';holds++;
+    const cancel=()=>{stop=true;};
+    for(const ev of ['wheel','touchstart','keydown','mousedown'])window.addEventListener(ev,cancel,{once:true,passive:true});
+    (function hold(){
+      // Meio segundo e pelo menos 20 quadros (em aba lenta os quadros espaçam).
+      if(stop||performance.now()>until&&++frames>20){if(!--holds)root.style.overflowAnchor='';return;}
+      const drift=live.getBoundingClientRect().top-anchor;
+      if(Math.abs(drift)>0.5)window.scrollBy(0,drift);
+      requestAnimationFrame(hold);
+    })();
+  }
+  // Troca de terno: a grade fica onde está enquanto o conteúdo acima se ajusta.
+  // A posição é lida no clique (antes de a troca mexer no layout) e usada no evento.
+  let pressed=null;
+  document.addEventListener('pointerdown',()=>{if(list.isConnected&&live.offsetParent)pressed={top:live.getBoundingClientRect().top,at:performance.now()};},true);
+  document.addEventListener('keydown',e=>{if(e.altKey&&list.isConnected&&live.offsetParent)pressed={top:live.getBoundingClientRect().top,at:performance.now()};},true);
+  window.addEventListener('vos-context',()=>{
+    if(!list.isConnected||!live.offsetParent)return;
+    const top=pressed&&performance.now()-pressed.at<1500?pressed.top:live.getBoundingClientRect().top;pressed=null;
+    if(top>-200&&top<innerHeight)holdAt(top);
+    if(deferPaint&&!calm?.matches&&typeof live.animate==='function')
+      for(const n of [live.querySelector('.sheet-scroll'),before,after])n?.animate([{opacity:.45},{opacity:1}],{duration:180,easing:'cubic-bezier(.2,.7,.2,1)'});
+  });
+  function settle(before,states){
+    const now=String(stamp(window.getVosSchedule()));
+    // Clique num período: a grade aparece onde ele estava. Teclado ou escala: fica onde está.
+    const anchor=(jumpTo===now?before.get(now):null)??before.get('live:'+last.split('@')[1]);
+    const oldLive=last.split('@')[1];
+    render(states);
+    // Libera as alturas reservadas da escala anterior antes de medir (motion.js).
+    window.vosStableLayout?.check();
+    if(!deferPaint||anchor==null)return;
+    const delta=live.getBoundingClientRect().top-anchor;
+    if(Math.abs(delta)>1)window.scrollBy(0,delta);
+    holdAt(anchor);
+    if(calm?.matches||typeof live.animate!=='function')return;
+    const ease='cubic-bezier(.2,.7,.2,1)';
+    for(const sec of list.querySelectorAll('.period-past')){
+      const t=sec.querySelector('.period-preview')?.dataset.time;
+      const from=t===oldLive?before.get('live:'+oldLive):before.get(t);
+      if(from==null)continue;
+      const dy=from-sec.getBoundingClientRect().top;
+      if(Math.abs(dy)<2)continue;
+      sec.animate([{transform:'translateY('+dy+'px)',opacity:t===oldLive?.4:1},{transform:'none',opacity:1}],{duration:220,easing:ease});
+    }
+    live.querySelector('.sheet-scroll')?.animate([{opacity:.35},{opacity:1}],{duration:200,easing:ease});
+    live.querySelector('.period-head')?.animate([{opacity:.5},{opacity:1}],{duration:160,easing:ease});
+  }
   function queueRender(states){
+    const ctx=window.getGangPhraseContext();
+    const nowKey=ctx&&storage+JSON.stringify([ctx.id,ctx.gang])+'@'+stamp(window.getVosSchedule());
+    if(list.isConnected&&last&&nowKey&&nowKey!==last&&last.split('@')[0]===nowKey.split('@')[0]){
+      if(frame&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(frame);frame=0;pendingStates=null;
+      settle(positions(),states);return;
+    }
     if(!deferPaint||!list.isConnected||document.hidden){render(states);return;}
     pendingStates=states;
     if(frame)return;

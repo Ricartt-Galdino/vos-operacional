@@ -12,29 +12,15 @@
   const first=el('input'),last=el('input');
   for(const input of [first,last])input.type='datetime-local';
   field('FIRST CNTR',first);field('LAST CNTR',last);
-  const options=el('details','','gang-options'),actions=el('div');
-  options.append(el('summary','Editar horários'),actions);actions.hidden=true;
-  for(const input of [first,last]){
-    const text=el('input');
-    text.type='text';text.readOnly=true;text.hidden=true;
-    text.setAttribute('aria-label','Data e hora para copiar');
-    input.after(text);
-    input.addEventListener('pointerdown',event=>{
-      if(options.open||!input.value||event.button!==0)return;
-      event.preventDefault();
-      const [date,time]=input.value.split('T');
-      text.value=date.split('-').reverse().join('/')+'  '+(time.length===5?time+':00':time);
-      input.hidden=true;text.hidden=false;text.focus();text.select();
-    });
-    function close(){text.hidden=true;input.hidden=false;}
-    text.onblur=close;
-    text.onkeydown=event=>{
-      if(event.key==='Escape'){close();input.focus();}
-    };
-  }
+  // Clicou, editou: FIRST e LAST gravam sozinhos ao terminar de digitar (ou escolher no calendário).
+  const actions=el('div');actions.hidden=true;
+  // LAST CNTR vai só no último movimento do terno: um botão discreto traz esse horário do N4.
+  const lastButton=btn('LAST do N4',()=>applyN4(),'gang-last');lastButton.hidden=true;
   const info=el('span');info.setAttribute('role','status');
   let active,dirty=false;
-  first.oninput=last.oninput=()=>{dirty=true;applyButton.hidden=false;info.textContent='';};
+  first.oninput=last.oninput=()=>{dirty=true;info.textContent='';};
+  first.onchange=last.onchange=()=>{if(first.validity.valid&&last.validity.valid)apply();};
+  for(const input of [first,last])input.addEventListener('blur',()=>{if(dirty)apply();});
   const group=r=>JSON.stringify([r.id,r.gang]);
   const storage=r=>'vos-gang-hours-v1:'+group(r);
   const read=r=>{try{return JSON.parse(localStorage.getItem(storage(r)))||{};}catch{return {};}};
@@ -70,7 +56,7 @@
     try{localStorage.setItem(storage(r),JSON.stringify({...read(r),...change}));}
     catch{info.textContent='Erro ao salvar neste navegador.';return;}
     window.dispatchEvent(new Event('vos-rates-updated'));
-    info.textContent='Salvo';
+    info.textContent='';
     return true;
   }
   function adjust(key){
@@ -111,8 +97,9 @@
     const same=active&&A.keyOf(active)===key;
     if(same&&bar.contains(document.activeElement))return;
     if(!same){
-      dirty=false;options.open=false;
-      for(const input of [first,last]){input.hidden=false;input.nextElementSibling.hidden=true;}
+      // Saiu da hora com FIRST/LAST editado e sem Aplicar: aplica sozinho (ou avisa).
+      if(dirty&&active)leaveApply();
+      dirty=false;
     }
     active=r;
     const data=read(r);
@@ -129,10 +116,25 @@
     const shown=times(r,imported||{});
     for(const [input,k] of [[first,'first'],[last,'last']]){
       input.value=iso(shown[k]);
-      input.title=(shown.fromN4&&!Object.hasOwn(data,k)?'Do MoveEvent (N4). ':'')+'Clique para selecionar e copiar. Para editar, abra Editar horários.';
+      input.title=(shown.fromN4&&!Object.hasOwn(data,k)?'Do MoveEvent (N4). ':'')+'Clique para editar. Grava sozinho.';
     }
-    applyButton.hidden=true;
     info.textContent='';
+    paintLast(r,shown);
+  }
+  const clock=t=>{const d=new Date(t);return d.toISOString().slice(8,10)+'/'+d.toISOString().slice(5,7)+' '+d.toISOString().slice(11,16);};
+  function paintLast(r,shown){
+    const n4=n4Times(r),last=n4&&Number.isFinite(n4.last)?n4.last:null;
+    lastButton.hidden=last==null||shown.last===last;
+    if(lastButton.hidden)return;
+    const withFirst=!Number.isFinite(shown.first)&&Number.isFinite(n4.first);
+    lastButton.textContent=(withFirst?'Aplicar FIRST e LAST CNTR · ':'Aplicar LAST CNTR · ')+clock(last).slice(-5);
+    lastButton.title='Último movimento deste terno no MoveEvent (N4), somando todas as escalas do navio.'+(Number.isFinite(shown.last)?' LAST atual: '+clock(shown.last)+'.':'');
+  }
+  function applyN4(){
+    const r=active,n4=r&&n4Times(r);if(!n4)return;
+    const shown=times(r),change={last:n4.last};
+    if(!Number.isFinite(shown.first)&&Number.isFinite(n4.first))change.first=n4.first;
+    if(save(change)){dirty=false;info.textContent='';last.value=iso(change.last);if(change.first)first.value=iso(change.first);paintLast(r,times(r));window.vosAssistant?.notify?.('LAST CNTR aplicado · '+clock(n4.last)+' · Ctrl+Z desfaz');}
   }
   driver.onchange=()=>save({drivers:{...read(active).drivers,[A.keyOf(active)]:driver.value.trim()}});
   function apply(){
@@ -141,13 +143,17 @@
       info.textContent='Confira as datas. LAST deve ser igual ou posterior a FIRST.';return;
     }
     if(save({first:a,last:b})){
-      dirty=false;applyButton.hidden=true;options.open=false;
-      render(active);
+      dirty=false;
+      render(active);paintLast(active,times(active));
     }
   }
-  const applyButton=btn('Aplicar horários',apply);
-  applyButton.hidden=true;
-  bar.append(applyButton,options,info);
+  function leaveApply(){
+    const a=parse(first),b=parse(last),note=m=>window.vosAssistant?.notify?.(m);
+    if(!first.validity.valid||!last.validity.valid||(a!=null&&b!=null&&b<a)){note('FIRST/LAST CNTR não foram aplicados: confira as datas.');return;}
+    if(save({first:a,last:b}))note('FIRST/LAST CNTR aplicados ao sair da hora.');
+  }
+  (window.vosPendingEdits||=[]).push(()=>dirty);
+  bar.append(lastButton,info);
   function setDriver(r,name,fill=false){
     const data=read(r),cells={...data.cells};
     for(let hour=r.hour;hour<(fill?6:r.hour+1);hour++){
