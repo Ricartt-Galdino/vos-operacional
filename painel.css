@@ -1,37 +1,37 @@
 /* Painel do horário */
-.deck-panel{margin:8px 0 6px;min-width:0;border:1px solid #d3e0e9;background:white;border-radius:9px;container-type:inline-size}
-.deck-panel button,.deck-import>button,.deck-precheck button{font:600 12px/1.25 "Segoe UI",sans-serif;cursor:pointer;color:#294c68;border:0;border-radius:5px;background:transparent;padding:6px 10px}
-.deck-panel button:focus-visible,.deck-precheck button:focus-visible{outline:2px solid #1577be;outline-offset:-2px}
+.deck-panel{margin:8px 0 6px;min-width:0;border:1px solid var(--line-2);background:var(--surface);border-radius:9px;container-type:inline-size}
+.deck-panel button,.deck-import>button,.deck-precheck button{font:600 12px/1.25 var(--f-ui);cursor:pointer;color:var(--text);border:0;border-radius:5px;background:transparent;padding:6px 10px}
+.deck-panel button:focus-visible,.deck-precheck button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .deck-bar,.deck-delta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.deck-bar{padding:5px 9px;background:#f5f8fb;border-radius:9px;gap:4px}
+.deck-bar{padding:5px 9px;background:var(--surface-2);border-radius:9px;gap:4px}
 .deck-bar button{display:inline-flex;align-items:center;gap:6px;min-height:30px}
-.deck-bar button[aria-pressed=true]{background:#1e405b;color:white}
-.deck-bar button:hover,.deck-list button:hover{background:#dcecf7;color:#134767}
-.deck-bar small{font-size:11px;padding:1px 5px;color:#884208;background:#ffedc5;border-radius:6px}
+.deck-bar button[aria-pressed=true]{background:var(--strong);color:var(--on-strong)}
+.deck-bar button:hover,.deck-list button:hover{background:var(--blue-soft);color:var(--blue-text)}
+.deck-bar small{font-size:11px;padding:1px 5px;color:var(--amber-text);background:var(--amber-soft);border-radius:6px}
 .deck-bar small:empty{display:none}
-.deck-time{margin-left:auto;font-size:12px;color:#49627a;padding:0 10px}
-.deck-panel .deck-update,.deck-import>button{border:1px solid #c3d7e5;background:white;color:#14587a}
+.deck-time{margin-left:auto;font-size:12px;color:var(--text-2);padding:0 10px}
+.deck-panel .deck-update,.deck-import>button{border:1px solid var(--line-2);background:var(--surface);color:var(--blue-text)}
 .deck-update:before{content:"↑";font-size:14px}
-.deck-bar .deck-fold{font-weight:500;color:#536b80}
-.deck-body{border-top:1px solid #dce6ee}
+.deck-bar .deck-fold{font-weight:500;color:var(--text-2)}
+.deck-body{border-top:1px solid var(--line)}
 .deck-bar button[hidden]{display:none}
-.deck-list{padding:10px 12px;max-height:265px;overflow:auto;font-size:12px;color:#294862}
+.deck-list{padding:10px 12px;max-height:265px;overflow:auto;font-size:12px;color:var(--text)}
 .deck-list>b{margin-right:10px}
-.deck-list>span{color:#526b81}
+.deck-list>span{color:var(--text-2)}
 .deck-list summary,.deck-precheck>summary{cursor:pointer;font-weight:600;padding:8px 0}
-.deck-list .deck-issue{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;text-align:left;background:#f5f8fb;border-left:3px solid var(--crew,#90afc2);padding:9px 10px;margin:5px 0;font-weight:500}
-.deck-issue span{flex:1 1 150px;font-weight:400;color:#415a70}
+.deck-list .deck-issue{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;text-align:left;background:var(--surface-2);border-left:3px solid var(--crew,var(--line-3));padding:9px 10px;margin:5px 0;font-weight:500}
+.deck-issue span{flex:1 1 150px;font-weight:400;color:var(--text-2)}
 .deck-issue strong{color:var(--crew)}
-.deck-precheck{font-size:13px;border-block:1px solid #dbe6ed;margin:10px 0;color:#234961}
+.deck-precheck{font-size:13px;border-block:1px solid var(--line);margin:10px 0;color:var(--text)}
 .deck-precheck .deck-list{max-height:175px;padding:4px}
 .deck-import #automatic-view .af-bottom{bottom:0}
-.deck-import{width:min(1050px,95vw);height:min(850px,94vh);max-width:96vw;max-height:96vh;padding:0 18px 20px;background:#f3f7fa;color:#17394f;border:0;border-radius:14px;overflow:auto;overscroll-behavior:contain}
+.deck-import{width:min(1050px,95vw);height:min(850px,94vh);max-width:96vw;max-height:96vh;padding:0 18px 20px;background:var(--surface-2);color:var(--text);border:0;border-radius:14px;overflow:auto;overscroll-behavior:contain}
 .deck-import::backdrop{background:#102b416e}
 .deck-import>button{position:sticky;top:0;z-index:5;padding:10px 15px;margin:10px 0;box-shadow:0 3px 8px #0a385016}
 .deck-import #automatic-view .af-head h1{font-size:20px}
-.deck-delta{padding:10px 0;color:#415a70;font-size:13px}
-.deck-delta b,.deck-delta strong{border-radius:5px;background:#e5f6f0;color:#146652;padding:4px 8px}
-.deck-delta strong{color:#814409;background:#fff0db}
+.deck-delta{padding:10px 0;color:var(--text-2);font-size:13px}
+.deck-delta b,.deck-delta strong{border-radius:5px;background:var(--green-soft);color:var(--green-text);padding:4px 8px}
+.deck-delta strong{color:var(--amber-text);background:var(--amber-soft)}
 @container(max-width:855px){
 
  .deck-time{display:none}
@@ -49,11 +49,11 @@
 
 .deck-import .af-grid [hidden]{display:none!important}
 
-.deck-hint{display:block;color:#0c6f64;margin-top:4px}
+.deck-hint{display:block;color:var(--blue-text);margin-top:4px}
 
-.gap-limits{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:9px 0 12px;padding-bottom:10px;border-bottom:1px solid #e0e9f0}
-.gap-limits label{display:flex;align-items:center;gap:6px;padding:4px 7px;border-left:3px solid var(--crew);background:#f4f7fa;border-radius:4px;color:#385267;font-size:12px}
-.gap-limits input{width:52px;padding:4px 2px;border:1px solid #bdcfde;background:white;color:#193956;border-radius:4px;font:600 13px "Segoe UI",sans-serif;text-align:center}
-.deck-panel .gap-limits button[type=submit]{color:white;background:#1e405b;padding:9px 12px}
+.gap-limits{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:9px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.gap-limits label{display:flex;align-items:center;gap:6px;padding:4px 7px;border-left:3px solid var(--crew);background:var(--surface-2);border-radius:4px;color:var(--text);font-size:12px}
+.gap-limits input{width:52px;padding:4px 2px;border:1px solid var(--line-2);background:var(--surface);color:var(--text);border-radius:4px;font:600 13px var(--f-ui);text-align:center}
+.deck-panel .gap-limits button[type=submit]{color:var(--on-strong);background:var(--strong);padding:9px 12px}
 .deck-panel .gap-limits button:disabled{opacity:.55;cursor:default}
 

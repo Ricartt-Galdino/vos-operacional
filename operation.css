@@ -1,93 +1,93 @@
 /* Navigation and common controls */
-body{background:#f3f6fa;font-family:"Segoe UI",Arial,sans-serif}
+body{background:var(--surface-2);font-family:var(--f-ui)}
 body>header{box-shadow:none}
-body>header>small{font-size:11px;color:#b7cddd}
+body>header>small{font-size:11px;color:var(--text-4)}
 body[data-view=ships] #global-context-controls>.global-control:first-child{display:none}
-#main-sidebar{padding:16px 12px;background:#10263a}
+#main-sidebar{padding:16px 12px;background:var(--strong)}
 #main-sidebar nav{display:grid;gap:3px}
 #main-sidebar nav .nav-item{min-height:41px;padding:10px 12px;font-size:13px;font-weight:600;background:none;border-radius:7px;column-gap:10px}
-#main-sidebar nav .nav-item:hover,#other-tools summary:hover{background:#1b354b;color:white}
-#main-sidebar nav .nav-item.active{background:#23455e;color:white}
-#main-sidebar nav .nav-item.active .nav-icon{color:#72ded0}
+#main-sidebar nav .nav-item:hover,#other-tools summary:hover{background:var(--strong);color:var(--on-strong)}
+#main-sidebar nav .nav-item.active{background:var(--strong);color:var(--on-strong)}
+#main-sidebar nav .nav-item.active .nav-icon{color:var(--on-strong)}
 #main-sidebar #nav-automatic{font-size:12.5px}
 #main-sidebar .sidebar-nav-settings{border:0;padding:0;margin:0}
-#other-tools summary{list-style:none;color:#bfd1dd;cursor:pointer;padding:9px 13px;font-size:13px;font-weight:600;border-radius:7px}
+#other-tools summary{list-style:none;color:var(--text-4);cursor:pointer;padding:9px 13px;font-size:13px;font-weight:600;border-radius:7px}
 #other-tools summary:before{display:inline-block;content:"•••";width:28px;letter-spacing:1px}
 #other-tools summary:after{content:"⌄";float:right}
 #other-tools[open] summary:after{transform:rotate(180deg)}
 #other-tools[open]{background:#ffffff05;border-radius:8px}
-#sidebar-context{padding-top:16px;margin-top:14px;border-top:1px solid #30485d}
-#sidebar-context>small{margin:0 5px 10px;font:600 10px "Segoe UI",sans-serif;letter-spacing:1.3px}
-#sidebar-context .sidebar-ship{margin:0 0 14px;padding:10px 9px;background:#162f45;border:1px solid #2a455e;border-radius:9px}
-#sidebar-context .sidebar-ship.selected{border-color:#57bfb6;background:#1b3c4e;box-shadow:inset 3px 0 #60cbbf}
+#sidebar-context{padding-top:16px;margin-top:14px;border-top:1px solid var(--line-3)}
+#sidebar-context>small{margin:0 5px 10px;font:600 10px var(--f-ui);letter-spacing:1.3px}
+#sidebar-context .sidebar-ship{margin:0 0 14px;padding:10px 9px;background:var(--strong);border:1px solid var(--line-3);border-radius:9px}
+#sidebar-context .sidebar-ship.selected{border-color:var(--blue);background:var(--strong);box-shadow:inset 3px 0 var(--blue)}
 #sidebar-context .sidebar-ship-open{padding:0 3px 8px;display:flex;flex-direction:column;align-items:start;gap:4px}
-#sidebar-context .sidebar-ship-open strong{font:650 14px/1.3 "Segoe UI",sans-serif;text-align:left;overflow-wrap:anywhere}
+#sidebar-context .sidebar-ship-open strong{font:650 14px/1.3 var(--f-ui);text-align:left;overflow-wrap:anywhere}
 #sidebar-context .sidebar-ship-status{display:none}
 #sidebar-context .sidebar-berth{font-size:10px;letter-spacing:.9px}
 #sidebar-context .sidebar-gangs{grid-template-columns:1fr;gap:4px}
 #sidebar-context .sidebar-gangs button{min-height:32px;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:3px;padding:6px 8px;border-radius:6px}
 #sidebar-context .sidebar-gangs button span{font-size:11px;font-weight:650}
 #sidebar-context .sidebar-equipment{font-size:11px;letter-spacing:0}
-#sidebar-context .sidebar-gangs button:not([aria-current]){background:#11283b;border-color:#355064}
-#sidebar-context .sidebar-gangs button:hover{border-color:#81d7d2}
+#sidebar-context .sidebar-gangs button:not([aria-current]){background:var(--strong);border-color:var(--line-3)}
+#sidebar-context .sidebar-gangs button:hover{border-color:var(--blue-line)}
 main>footer{display:none}
 body main{padding-inline:clamp(16px,2vw,32px)}
 :is(#ships-view,#overview-view,#analysis-view,#learning-view,#automatic-view){width:100%;max-width:1340px;margin-inline:auto}
 #ships-view:not([hidden]){display:block;padding:6px 0}
 #ships-view .fleet-title,.fleet-bottom,.fleet-actions,#ships-view .fleet-toolbar,#ships-view .ship-source{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-#ships-view .fleet-title h1{font:700 29px/1.2 "Segoe UI",sans-serif;letter-spacing:-.7px;margin:0}
-#ships-view .subtitle{margin:6px 0 0;font:14px/1.5 "Segoe UI",sans-serif;color:#556f84}
+#ships-view .fleet-title h1{font:700 29px/1.2 var(--f-ui);letter-spacing:-.7px;margin:0}
+#ships-view .subtitle{margin:6px 0 0;font:14px/1.5 var(--f-ui);color:var(--text-2)}
 #ships-view .ship-source,#ships-view #ship-counts,#ships-view .fleet-toolbar{margin:0;padding:0;border:none;width:auto}
-#ships-view #ship-add,#ships-view #import-open,#ships-view .fleet-auto{width:auto;min-height:38px;padding:8px 14px;font:600 13px "Segoe UI",sans-serif;background:#195c84;border:1px solid #195c84;color:white;border-radius:7px}
-#ships-view #import-open{background:white;color:#255575;border-color:#c6d8e5}
+#ships-view #ship-add,#ships-view #import-open,#ships-view .fleet-auto{width:auto;min-height:38px;padding:8px 14px;font:600 13px var(--f-ui);background:var(--blue-solid);border:1px solid var(--blue);color:var(--on-strong);border-radius:7px}
+#ships-view #import-open{background:var(--surface);color:var(--blue-text);border-color:var(--line-2)}
 #ships-view :is(#ship-add,#import-open,.fleet-auto):hover{filter:brightness(.95)}
 #ships-view .fleet-toolbar{margin-top:15px;min-height:0}
 #ships-view #fleet-scope{display:none}
-#fleet-resume{color:#155c7f;background:transparent;text-align:left;border:0;padding:3px 0;font-weight:600;cursor:pointer}
+#fleet-resume{color:var(--blue-text);background:transparent;text-align:left;border:0;padding:3px 0;font-weight:600;cursor:pointer}
 #fleet-resume:hover{text-decoration:underline}
 #fleet-save:empty,#fleet-resume[hidden]{display:none}
 #ships-view #ship-cards{display:grid;gap:16px;margin:12px 0}
-#ship-cards .ship-card{border:1px solid #d4e1ec;border-radius:12px;box-shadow:0 3px 10px #10283b04;background:white;overflow:visible;padding:0}
+#ship-cards .ship-card{border:1px solid var(--line);border-radius:12px;box-shadow:0 3px 10px #10283b04;background:var(--surface);overflow:visible;padding:0}
 #ships-view .ship-card .ship-head{padding:14px 17px;gap:10px;align-items:center}
 #ships-view .ship-card .ship-head>label{font-size:0;letter-spacing:0;width:24px}
 #ships-view .ship-card .ship-head>label:before{font-size:18px;line-height:1}
-#ships-view .ship-head .ship-name-input{font-size:18px;font-weight:700;padding:7px 6px;color:#132e49}
+#ships-view .ship-head .ship-name-input{font-size:18px;font-weight:700;padding:7px 6px;color:var(--text)}
 #ships-view .ship-card:not(.is-draft) .ship-head .ship-name-input:not(:hover,:focus){border-color:transparent;background:transparent}
-#ships-view .ship-head .ship-name-input:focus{outline:2px solid #3985b6}
-#ships-view .ship-head .berth-field input,#ships-view .ship-head .configure-ship{font-weight:600;padding-block:8px;background:#f6f9fc}
+#ships-view .ship-head .ship-name-input:focus{outline:2px solid var(--blue)}
+#ships-view .ship-head .berth-field input,#ships-view .ship-head .configure-ship{font-weight:600;padding-block:8px;background:var(--surface-2)}
 #ship-cards .ship-body{margin:0;padding:0 18px 14px}
 #ship-cards .ship-body .ship-gang-tags{grid-template-columns:1fr;gap:0}
-#ship-cards .ship-body .gang-row{grid-template-columns:minmax(115px,.8fr) 122px minmax(330px,4fr) 100px;align-items:center;gap:16px;border:none;border-top:1px solid #e1eaf2;border-radius:0;padding:13px 0}
+#ship-cards .ship-body .gang-row{grid-template-columns:minmax(115px,.8fr) 122px minmax(330px,4fr) 100px;align-items:center;gap:16px;border:none;border-top:1px solid var(--line);border-radius:0;padding:13px 0}
 #ship-cards .ship-body .gang-row.selected-terno{background:transparent}
-#ship-cards .ship-body .terno-heading{grid-area:1/1;align-self:center;border-left:3px solid var(--tone);padding:8px 0 8px 10px;color:#193554;font-size:13px}
+#ship-cards .ship-body .terno-heading{grid-area:1/1;align-self:center;border-left:3px solid var(--tone);padding:8px 0 8px 10px;color:var(--text);font-size:13px}
 #ship-cards .ship-body .terno-equipment{grid-area:1/2;font-size:0}
-#ship-cards .ship-body .equipment-select{margin:0;min-height:38px;font-size:13px;color:#244762;background:white}
+#ship-cards .ship-body .equipment-select{margin:0;min-height:38px;font-size:13px;color:var(--text);background:var(--surface)}
 #ship-cards .ship-body .terno-progress{grid-area:1/3;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-#ship-cards .ship-body .terno-progress button{min-height:38px;padding:6px 2px;border-radius:6px;font-size:12px;color:#47647e;background:#f4f7fa;font-variant-numeric:tabular-nums}
-#ship-cards .ship-body .terno-progress button.filled{background:#e0f4ee;color:#146751;border-color:#b2dfd0;font-weight:650}
-#ship-cards .ship-body .terno-progress button[data-state=review]{background:#fff4dd;color:#965413;border-color:#f0ce92}
+#ship-cards .ship-body .terno-progress button{min-height:38px;padding:6px 2px;border-radius:6px;font-size:12px;color:var(--text-2);background:var(--surface-2);font-variant-numeric:tabular-nums}
+#ship-cards .ship-body .terno-progress button.filled{background:var(--green-soft);color:var(--green-text);border-color:var(--green-line);font-weight:650}
+#ship-cards .ship-body .terno-progress button[data-state=review]{background:var(--amber-soft);color:var(--amber-text);border-color:var(--amber-line)}
 #ship-cards .ship-body .terno-progress button[data-active]{box-shadow:inset 0 -3px var(--tone)}
 #ship-cards .ship-body .terno-progress button small{display:block;margin-top:2px;font-size:10px;color:inherit;line-height:1.25;font-weight:500}
 #ship-cards .ship-body .terno-progress-caption{display:none}
-#ship-cards .ship-body .gang-row>button[data-gang]{grid-area:1/4;border:1px solid #cfdfeb;background:white;color:#245b81;min-height:38px;min-width:95px}
-#ship-cards .ship-body .gang-row>button[data-gang]:hover{background:#f0f7fd}
+#ship-cards .ship-body .gang-row>button[data-gang]{grid-area:1/4;border:1px solid var(--line-2);background:var(--surface);color:var(--blue-text);min-height:38px;min-width:95px}
+#ship-cards .ship-body .gang-row>button[data-gang]:hover{background:var(--surface-2)}
 #ship-cards .ship-body .gang-row>button[data-gang]>small:after{content:" →"}
-.fleet-actions{border-top:1px solid #e0eaf2;padding-top:13px}
-.fleet-plan{min-width:0;max-width:100%;font-size:13px;color:#345d7b}
+.fleet-actions{border-top:1px solid var(--line);padding-top:13px}
+.fleet-plan{min-width:0;max-width:100%;font-size:13px;color:var(--text-2)}
 .fleet-plan[open]{width:100%}
 .fleet-plan summary{cursor:pointer}
 .fleet-plan .cpd-box{margin:12px 0}
-.fleet-bottom{padding:2px 3px;color:#587085;font-size:12px}
-.fleet-bottom a{color:#386583;text-decoration:none}
+.fleet-bottom{padding:2px 3px;color:var(--text-2);font-size:12px}
+.fleet-bottom a{color:var(--text-2);text-decoration:none}
 .fleet-key{display:flex;gap:18px;align-items:center}
-.fleet-key span:before{content:"";display:inline-block;vertical-align:middle;width:9px;height:9px;border-radius:3px;background:#cbd8e5;margin-right:6px}
-.fleet-key span:nth-child(2):before{background:#54b99e}
-.fleet-key span:last-child:before{background:#e7ab4a}
+.fleet-key span:before{content:"";display:inline-block;vertical-align:middle;width:9px;height:9px;border-radius:3px;background:var(--blue-soft);margin-right:6px}
+.fleet-key span:nth-child(2):before{background:var(--green)}
+.fleet-key span:last-child:before{background:var(--amber)}
 
 /* Keep the crew and hour in view while checking the two Excel ranges. */
 body[data-view=phrases] main{padding-top:14px}
-main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:white;max-width:1700px;border-radius:12px}
-.phrase-panel .vos-breadcrumb{position:sticky;top:calc(var(--nav) + 4px);z-index:12;margin:0 -18px 10px;min-height:54px;padding:9px 16px;border:0;border-bottom:1px solid #dce7f1;border-left:5px solid var(--accent);background:white;border-radius:9px 9px 0 0;box-shadow:0 3px 6px #17355405}
+main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:var(--surface);max-width:1700px;border-radius:12px}
+.phrase-panel .vos-breadcrumb{position:sticky;top:calc(var(--nav) + 4px);z-index:12;margin:0 -18px 10px;min-height:54px;padding:9px 16px;border:0;border-bottom:1px solid var(--line);border-left:5px solid var(--accent);background:var(--surface);border-radius:9px 9px 0 0;box-shadow:0 3px 6px #17355405}
 .vos-breadcrumb .breadcrumb-gang{font-size:18px;padding:6px 12px}
 .vos-breadcrumb .breadcrumb-hour,.vos-breadcrumb .breadcrumb-ship{font-size:20px}
 .vos-breadcrumb .equipment-control{font-weight:650}
@@ -97,18 +97,18 @@ main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:white;max-width:
 .phrase-schedule #phrase-hours .hour-state{font-size:11px;margin-top:2px}
 .phrase-schedule #phrase-hours button .hour-state:empty{display:none}
 .phrase-schedule #hourly-save:not(.save-failed){display:none}
-.phrase-schedule #hourly-save.save-failed{color:#aa2e19}
+.phrase-schedule #hourly-save.save-failed{color:var(--red-text)}
 .phrase-schedule #phrase-current:empty{display:none}
 .phrase-panel .pa-tools{margin:0 0 10px;gap:8px}
 .pa-context{flex:1;min-width:min(100%,310px)}
-.pa-context span{color:#55758c}
+.pa-context span{color:var(--text-2)}
 .pa-commands{gap:6px}
-.pa-tools button,.pa-more>summary{padding:6px 9px;font:600 12px/1.45 "Segoe UI",sans-serif}
+.pa-tools button,.pa-more>summary{padding:6px 9px;font:600 12px/1.45 var(--f-ui)}
 .pa-more{position:relative;order:2}
-.pa-more summary{cursor:pointer;border:1px solid #ccdae7;border-radius:6px;list-style:none;color:#345675}
+.pa-more summary{cursor:pointer;border:1px solid var(--line-2);border-radius:6px;list-style:none;color:var(--text-2)}
 .pa-more summary:after{content:"  ⌄"}
-.pa-more>div{position:absolute;right:0;top:calc(100% + 4px);width:205px;display:grid;padding:5px;border-radius:8px;background:white;border:1px solid #cedfeb;box-shadow:0 6px 20px #10283c20;z-index:10}
-.pa-more>div button,.pa-more #phrase-edit{border:0;padding:9px;text-align:left;color:#244866;font:500 13px "Segoe UI",sans-serif}
+.pa-more>div{position:absolute;right:0;top:calc(100% + 4px);width:205px;display:grid;padding:5px;border-radius:8px;background:var(--surface);border:1px solid var(--line-2);box-shadow:0 6px 20px #10283c20;z-index:10}
+.pa-more>div button,.pa-more #phrase-edit{border:0;padding:9px;text-align:left;color:var(--text);font:500 13px var(--f-ui)}
 .phrase-panel #phrase-buttons{margin:8px 0 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(83px,1fr));gap:5px}
 .phrase-panel #phrase-buttons button{min-width:0;width:100%;height:100%;min-height:46px;padding:5px 3px;line-height:1.2;border-radius:6px;font-size:13px}
 .phrase-panel #phrase-buttons button small{margin:3px 0 0;line-height:1.2;font-size:10px}
@@ -116,12 +116,12 @@ main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:white;max-width:
 .phrase-panel :is(#phrase-result,.phrase-highlight){padding:10px 13px;line-height:1.55;font-size:14px}
 .phrase-panel .phrase-bottom{margin-top:7px;min-height:0;padding:0;gap:6px}
 .phrase-panel .phrase-bottom button{padding:7px 13px;min-height:34px}
-.phrase-panel .excel-panel{border:none;margin:12px 0 0;padding-top:12px;border-top:1px solid #d7e4ee;border-radius:0}
+.phrase-panel .excel-panel{border:none;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);border-radius:0}
 .phrase-panel .excel-panel .excel-context{display:none}
 .phrase-panel .excel-content{padding:0}
 .excel-panel .excel-content>h3,.excel-content .xl-tracking{margin:0 0 9px}
 .excel-blocks{gap:10px}
-.excel-panel .excel-block-heading{min-height:0;padding:6px 9px;background:#f5f8fb}
+.excel-panel .excel-block-heading{min-height:0;padding:6px 9px;background:var(--surface-2)}
 .excel-panel .excel-block-heading button{min-height:32px;padding:6px 9px;min-width:auto}
 .excel-panel .excel-block-heading button[data-copy-block=stops]{min-width:auto}
 .excel-block .excel-scroll{padding:7px}
@@ -130,7 +130,7 @@ main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:white;max-width:
 .excel-panel .excel-cells .excel-description{margin-top:3px;min-height:36px;line-height:12px;overflow-wrap:anywhere}
 .excel-panel .excel-cells input{min-height:31px;margin-top:4px;font-size:12px;padding:4px 1px}
 .excel-content .pa-balance{gap:10px;margin-top:9px}
-.pa-balance .pa-forward{margin-left:auto;padding:7px 10px;background:#ecf4fc;color:#20557d;border:1px solid #cce0ee;border-radius:6px;font-size:12px;font-weight:600}
+.pa-balance .pa-forward{margin-left:auto;padding:7px 10px;background:var(--surface-2);color:var(--blue-text);border:1px solid var(--line-2);border-radius:6px;font-size:12px;font-weight:600}
 .phrase-panel .occurrence-summary{margin-top:15px;padding-top:14px}
 .af-done>.af-primary{margin:16px 0 0}
 .af-box>.af-inline{margin:10px 0}
@@ -140,7 +140,7 @@ main .phrase-panel{padding:0 18px 16px;margin:0 auto;background:white;max-width:
 #automatic-view .af-row{padding-block:11px}
 #automatic-view .af-route{font-size:12px}
 #automatic-view .af-output{margin-top:7px}
-#automatic-view .af-row:has(.af-action input[type=text]:placeholder-shown) .af-action input[type=text]:placeholder-shown{background:#fff9ee;border-color:#e5c081}
+#automatic-view .af-row:has(.af-action input[type=text]:placeholder-shown) .af-action input[type=text]:placeholder-shown{background:var(--amber-soft);border-color:var(--amber-line)}
 @media(min-width:1280px){
   .phrase-panel #phrase-buttons{grid-template-columns:repeat(15,minmax(0,1fr))}
   .phrase-panel #phrase-buttons button small{font-size:10px;overflow-wrap:anywhere}

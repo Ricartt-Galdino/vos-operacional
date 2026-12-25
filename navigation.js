@@ -22,7 +22,9 @@
     if(!last)return;
     const {s,r}=last,a=window.vosAnalysis;
     const eq=window.vosExcel.equipmentFor({equipment:s.equipment?.[r.gang-1]},a.keyOf(r));
-    button.textContent='Retomar '+s.name+' · '+r.gang+'º terno · '+(eq?eq+' · ':'')+a.dateLabel(a.stamp(r))+' · '+a.label(a.stamp(r))+' →';
+    const title=document.createElement('strong'),place=document.createElement('span');title.textContent='Continue de onde parou';
+    place.textContent=s.name+' · '+r.gang+'º terno · '+(eq?eq+' · ':'')+a.dateLabel(a.stamp(r))+' · '+a.label(a.stamp(r));
+    button.replaceChildren(title,place);
     button.onclick=()=>window.vosRecords.open(s,r);
   }
   window.addEventListener('vos-context',e=>{
@@ -45,12 +47,12 @@
     const ships=(fleet?.ships||[]).slice(0,fleet?.count).filter(s=>s.name.trim());
     if(!ships.length)return;
     const heading=document.createElement('small');heading.textContent='EM OPERAÇÃO';sideContext.append(heading);
-    for(const ship of ships.sort((a,b)=>Number(b.berth||0)-Number(a.berth||0))){
+    for(const ship of ships.sort((a,b)=>(Number(b.berth)||0)-(Number(a.berth)||0))){
       const b=document.createElement('button'),label=document.createElement('small'),name=document.createElement('strong');
-      b.className='port-link';b.dataset.shipId=ship.id;
+      b.className='port-link';b.dataset.shipId=ship.id;b.dataset.short=(ship.berth||ship.name.trim()).slice(0,2);b.title=ship.name+(ship.berth?' · Berço '+window.vosBerth.label(ship.berth):'');
       const active=(analysisShip||activeContext?.id)===ship.id;
       b.classList.toggle('selected',active);
-      label.textContent=ship.berth?'Berço '+ship.berth:'Sem berço';
+      label.textContent=ship.berth?'Berço '+window.vosBerth.label(ship.berth):'Sem berço';
       name.textContent=ship.name;b.append(label,name);
       if(active&&!analysisShip){
         const info=document.createElement('span');
@@ -70,22 +72,21 @@
   });
   renderShipShortcuts();
   const mobile=()=>matchMedia('(max-width: 800px)').matches;
-  function setMenu(open){document.body.classList.toggle('sidebar-open',open);$('nav-toggle').setAttribute('aria-expanded',String(open));$('main-sidebar').inert=!open;$('nav-backdrop').hidden=!(open&&mobile());}
+  // No computador o menu fechado vira uma faixa de ícones; no celular ele sai da tela.
+  function setMenu(open){document.body.classList.toggle('sidebar-open',open);document.body.classList.toggle('sidebar-rail',!open&&!mobile());$('nav-toggle').setAttribute('aria-expanded',String(open));$('main-sidebar').inert=!open&&mobile();$('nav-backdrop').hidden=!(open&&mobile());}
   function show(view){
     if(view==='phrases'&&!window.getGangPhraseContext?.())view='ships';
-    if(!['analysis','overview','automatic'].includes(view)&&analysisShip){analysisShip='';renderShipShortcuts();}
+    if(!['analysis','automatic'].includes(view)&&analysisShip){analysisShip='';renderShipShortcuts();}
     for(const element of phraseElements)element.hidden=view!=='phrases';
     ships.hidden=view!=='ships';
     $('analysis-view').hidden=view!=='analysis';
-    $('overview-view').hidden=view!=='overview';
     $('learning-view').hidden=view!=='learning';
     $('automatic-view').hidden=view!=='automatic';
-    $('now-view').hidden=view!=='now';
-    $('global-context-controls').hidden=['ships','learning','automatic','now'].includes(view);
+    $('global-context-controls').hidden=['ships','learning','automatic'].includes(view);
     document.body.dataset.view=view;
     if(view==='ships')displayResume();
     if(view==='learning')$('other-tools').open=true;
-    for(const page of ['now','phrases','ships','analysis','overview','learning','automatic']){
+    for(const page of ['phrases','ships','analysis','learning','automatic']){
       const item=$('nav-'+page);
       item.classList.toggle('active',page===view);
       if(page===view)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
@@ -96,8 +97,7 @@
   $('nav-analysis').onclick=()=>{show('analysis');window.scrollTo({top:0});};
   $('nav-automatic').onclick=()=>{show('automatic');window.scrollTo({top:0});};
   $('nav-learning').onclick=()=>{show('learning');window.scrollTo({top:0});};
-  $('nav-overview').onclick=()=>{show('overview');window.scrollTo({top:0});};
-  $('nav-toggle').addEventListener('click',()=>setMenu(!document.body.classList.contains('sidebar-open')));
+  $('nav-toggle').addEventListener('click',()=>{const open=!document.body.classList.contains('sidebar-open');setMenu(open);if(!mobile())window.vosUi?.set('rail',!open);});
   $('nav-backdrop').addEventListener('click',()=>setMenu(false));
   function goOperation(){
     const fleet=window.vosAnalysis.fleet(),current=analysisShip||activeContext?.id;
@@ -106,13 +106,13 @@
     window.resumeVosShip(ship);return true;
   }
   $('nav-phrases').onclick=goOperation;
-  $('nav-summary').onclick=()=>{if(goOperation())window.vosStatement.openMain();};
   $('nav-ships').addEventListener('click',()=>show('ships'));
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&!document.querySelector('.ship-menu-pop:not([hidden])')&&document.body.classList.contains('sidebar-open')){setMenu(false);$('nav-toggle').focus();}});
-  matchMedia('(max-width: 800px)').addEventListener('change',()=>setMenu(!mobile()));
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&(mobile()||!event.target.closest?.('input,select,textarea'))&&!document.querySelector('dialog[open]')&&!document.querySelector('.ship-menu-pop:not([hidden])')&&document.body.classList.contains('sidebar-open')){setMenu(false);$('nav-toggle').focus();}});
+  const startOpen=()=>!mobile()&&!window.vosUi?.get('rail');
+  matchMedia('(max-width: 800px)').addEventListener('change',()=>setMenu(startOpen()));
   window.showVosView=show;
   window.openGangPhrases=info=>{if(typeof window.setGangPhraseContext!=='function')return;window.setGangPhraseContext(info);show('phrases');window.scrollTo({top:0});};
-  setMenu(!mobile());
+  setMenu(startOpen());
   show('ships');
   window.addEventListener('DOMContentLoaded',displayResume);
 })();

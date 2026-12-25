@@ -48,7 +48,6 @@
     restore();
   }
   function nextPending(){
-    if(document.body.dataset.view==='now'){document.querySelector('#now-view .now-next:not(:disabled)')?.click();return;}
     if(!filling())return;
     const restore=leave();
     if(!P.nextPending()){restore();P.notify('Nenhuma pendência neste navio nesta escala.');return;}
@@ -65,7 +64,7 @@
     const gang=Number(/^Digit([1-5])$/.exec(event.code||'')?.[1]);
     const pending=event.code==='KeyP';
     if(!step&&!gang&&!pending)return;
-    if(!filling()&&!(pending&&document.body.dataset.view==='now'))return;
+    if(!filling())return;
     // Evita que Alt+seta volte a página do navegador durante o preenchimento.
     event.preventDefault();
     if(document.querySelector('dialog[open]'))return;

@@ -485,7 +485,7 @@
     if(settings&&!document.getElementById('nav-safety')){
       const nav=el('button',null,'nav-item');
       nav.id='nav-safety';nav.type='button';nav.setAttribute('aria-haspopup','dialog');
-      nav.innerHTML='<svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 3 5v5c0 4 3 7 7 8 4-1 7-4 7-8V5z"/><path d="m7 10 2 2 4-4"/></svg>Dados e backup';
+      nav.innerHTML='<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span class="nav-label">Dados e backup</span>';
       nav.onclick=()=>open();
       settings.append(nav);
     }

@@ -328,7 +328,7 @@
     const wrap=el('label','','af-inline');wrap.append(node,document.createTextNode(text));return wrap;
   }
   const dateTime=t=>A.dateLabel(t)+' · '+clock(t);
-  const color=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
+  const color=['','var(--terno-1)','var(--terno-2)','var(--terno-3)','var(--terno-4)','var(--terno-5)'];
   let version=0,requestedShip='';
   window.vosAutomatic.open=(id,pick=false)=>{
     requestedShip=id;
@@ -428,7 +428,7 @@
         meta.append(el('strong',c.id),el('span',clock(c.first)+' – '+clock(c.last)));
         const eq=select(E.equipmentOptions.map(id=>[id,id?equipment(id):'Equipamento']),c.eq,'Equipamento '+c.id);
         const gang=select(choices,c.gang,'Terno de '+c.id);
-        const refresh=()=>{box.style.setProperty('--gang',color[c.gang]||'#8aa4b8');rename();};
+        const refresh=()=>{box.style.setProperty('--gang',color[c.gang]||'var(--line-3)');rename();};
         eq.onchange=()=>{c.eq=eq.value;c.gang=matches(ship,c);gang.value=c.gang;refresh();run();};
         gang.onchange=()=>{c.gang=gang.value;refresh();run();};
         refresh();box.append(meta,eq,gang);grid.append(box);
@@ -706,10 +706,16 @@
     if(document.querySelector('dialog[open]'))return;
     const files=Array.from(e.dataTransfer.files);
     if(!files.length)return;
+    // Pedir já o acesso ao arquivo: depois do primeiro await o navegador não entrega mais.
+    const item=Array.from(e.dataTransfer.items||[]).find(i=>i.kind==='file');
+    const access=files.length===1&&item?.getAsFileSystemHandle?item.getAsFileSystemHandle().catch(()=>null):null;
     // Cada arquivo vai para o lugar certo: backup, planilha VOS ou MoveEvent.
     const kinds=await Promise.all(files.map(f=>window.vosWorkbook.kind(f)));
     if(kinds.length===1&&kinds[0]==='backup'){window.vosSafety?.open();return P.notify('Para restaurar o backup, use "Restaurar de arquivo" em Dados e backup.');}
-    if(kinds.length===1&&kinds[0]==='vos')return window.vosImport.openFile(files[0],null);
+    if(kinds.length===1&&kinds[0]==='vos'){
+      const handle=await access;
+      return window.vosImport.openFile(files[0],handle?.kind==='file'?handle:null);
+    }
     if(!A.fleet().length)return P.notify('Cadastre um navio antes de importar o MoveEvent.');
     if(kinds.some(k=>k!=='sheet'))return P.notify('Solte um MoveEvent (.xlsx), uma planilha VOS (.xlsm) ou um backup (.json).');
     if(document.body.dataset.view==='automatic')start(files);

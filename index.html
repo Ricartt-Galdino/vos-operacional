@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VOS · Relatório operacional</title>
+  <script src="ui.js"></script>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="operation.css">
   <link rel="stylesheet" href="sheet.css">
@@ -11,50 +14,29 @@
   <link rel="stylesheet" href="painel.css">
   <link rel="stylesheet" href="excel-link.css">
   <link rel="stylesheet" href="safety.css">
-  <link rel="stylesheet" href="now.css">
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="interface.css">
+  <link rel="stylesheet" href="ships.css">
+  <link rel="stylesheet" href="audit.css">
 </head>
 <body>
-  <header><button id="nav-toggle" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar">☰</button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
+  <header><button id="nav-toggle" type="button" title="Abrir ou recolher menu" aria-label="Abrir ou recolher menu" aria-expanded="true" aria-controls="main-sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button><b class="logo">VOS<span>2.0</span></b><span>CONTROLE OPERACIONAL</span><div id="global-context-controls" aria-label="Contexto global"></div><small>● Ambiente local</small></header>
   <div id="accent-strip" aria-hidden="true"></div>
   <aside id="main-sidebar">
     <nav aria-label="Navegação principal">
-      <button class="nav-item" id="nav-now" type="button" aria-controls="now-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 14.5a7 7 0 1 1 13.6 0"/><path d="M10 14.2 13.4 9.6"/><circle cx="10" cy="14.2" r="1.1"/><path d="M3.5 17h13"/></svg>Painel do turno
-      </button>
-      <button class="nav-item active" id="nav-ships" type="button" aria-current="page">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 12.2h15.6l-2.3 4.6H4.4z"/><path d="M5.4 12.2V8.6h6.8l2.4 3.6"/><path d="M8.2 8.6V5.4h2.6v3.2"/></svg>Navios
-      </button>
-      <button class="nav-item" id="nav-phrases" type="button">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="1.6"/><path d="M3 7.8h14M3 12.1h14M7.6 7.8v8.7"/></svg>Lançamentos
-      </button>
-      <!-- Resumo fica na aba RESUMO de cada navio; botão mantido oculto para os scripts. -->
-      <button hidden style="display:none" class="nav-item" id="nav-summary" type="button" tabindex="-1"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10"/></svg>Resumo</button>
-      <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="12" height="13.4" rx="1.6"/><path d="M7.6 4V2.8h4.8V4"/><path d="m7.3 11 2 2 3.6-4.1"/></svg>
-        <span class="analysis-link">Conferência</span><small id="analysis-count" hidden></small>
-      </button>
-      <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17.2V4.6h2.8v12.6"/><path d="M3 17.2h7"/><path d="M7.8 4.6h9.2l-1.8 2.2H7.8"/><path d="M13.6 6.8v2.4"/><rect x="12.1" y="9.2" width="3" height="2.4" rx=".5"/></svg>Importar N4
-      </button>
-      <button hidden style="display:none" class="nav-item" id="nav-overview" type="button" aria-controls="overview-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M9 8v9"/></svg>Visão geral
-      </button>
-      <button class="nav-item" id="nav-export" type="button" aria-haspopup="dialog">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.4 2.6H5.6A1.6 1.6 0 0 0 4 4.2v11.6a1.6 1.6 0 0 0 1.6 1.6h8.8a1.6 1.6 0 0 0 1.6-1.6V7.2z"/><path d="M11.4 2.6v4.6H16"/><path d="M10 9.6v5m-2.2-2.2L10 14.6l2.2-2.2"/></svg>Gerar VOS
-      </button>
-      <details id="other-tools"><summary>Configurações</summary>
-      <button hidden style="display:none" class="nav-item" id="nav-learning" type="button" aria-controls="learning-view">
-        <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4q4-2 8 1 4-3 8-1v12q-4-2-8 1-4-3-8-1zM10 5v12"/></svg>Aprendizado
-      </button>
+      <p class="nav-group">Operação</p>
+      <button class="nav-item active" id="nav-ships" type="button" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10.189V14"/><path d="M12 2v3"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-8.188-3.639a2 2 0 0 0-1.624 0L3 14a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg><span class="nav-label">Navios</span></button>
+      <button class="nav-item" id="nav-phrases" type="button"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg><span class="nav-label">Lançamentos</span></button>
+      <p class="nav-group">Controle</p>
+      <button class="nav-item" id="nav-analysis" type="button" aria-controls="analysis-view"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span class="analysis-link nav-label">Conferência</span><small id="analysis-count" hidden></small></button>
+      <button class="nav-item" id="nav-automatic" type="button" aria-controls="automatic-view"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span class="nav-label">Importar N4</span></button>
+      <button class="nav-item" id="nav-export" type="button" aria-haspopup="dialog"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2M14 13h2M8 17h2M14 17h2"/></svg><span class="nav-label">Gerar VOS</span></button>
+      <details id="other-tools"><summary><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="nav-label">Configurações</span></summary>
+      <button hidden style="display:none" class="nav-item" id="nav-learning" type="button" aria-controls="learning-view"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg><span class="nav-label">Aprendizado</span></button>
       <div class="sidebar-nav-settings">
-        <button class="nav-item" id="nav-rates" type="button" aria-haspopup="dialog" aria-controls="rates-dialog">
-          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6h7M14.5 6h2M3.5 14h2M9.5 14h7"/><circle cx="12.5" cy="6" r="2"/><circle cx="7.5" cy="14" r="2"/></svg>Configurar tempos
-        </button>
-        <button hidden style="display:none" class="nav-item" id="nav-stoppages" type="button" aria-haspopup="dialog" aria-controls="phrase-manager">
-          <span class="nav-icon nav-icon-pause" aria-hidden="true"></span>Frases rápidas
-        </button>
+        <button class="nav-item" id="nav-rates" type="button" aria-haspopup="dialog" aria-controls="rates-dialog"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg><span class="nav-label">Configurar tempos</span></button>
+        <button hidden style="display:none" class="nav-item" id="nav-stoppages" type="button" aria-haspopup="dialog" aria-controls="phrase-manager"><span class="nav-icon nav-icon-pause" aria-hidden="true"></span>Frases rápidas</button>
       </div>
       </details>
     </nav>
@@ -62,9 +44,7 @@
   <button id="nav-backdrop" hidden aria-label="Fechar menu"></button>
   <main>
     <div class="title"><div><p>OPERAÇÃO PORTUÁRIA</p><h1>Relatório VOS</h1><div class="subtitle">Frases e observações por escala e horário.</div></div></div>
-    <section id="now-view" aria-label="Painel do turno" hidden></section>
     <section id="automatic-view" aria-label="Preencher automático" hidden></section>
-    <section id="overview-view" aria-label="Visão geral" hidden></section>
     <section id="analysis-view" aria-label="Conferência" hidden></section>
     <section id="learning-view" aria-labelledby="lr-title" hidden>
       <div class="lr-top">
@@ -118,7 +98,7 @@
   <script src="navigation.js"></script><script src="auto-vos.js"></script>
   <script src="analysis.js"></script>
   <script src="analysis-view.js"></script>
-  <script src="overview.js"></script>
+  <script src="launch.js"></script>
   <script src="vos-workbook.js"></script>
   <script src="import-operation.js"></script>
   <script src="learning.js"></script>
@@ -130,13 +110,14 @@
   <script src="gang-hours.js"></script>
   <script src="mph.js"></script>
   <script src="statement.js"></script>
+  <script src="period-move.js"></script>
   <script src="periods.js"></script>
   <script src="export-vos.js"></script>
   <script src="painel.js"></script>
   <script src="excel-sync.js"></script>
   <script src="excel-link.js"></script>
   <script src="jbs.js"></script>
-  <script src="now.js"></script>
+  <script src="hour-alert.js"></script>
   <script src="shortcuts.js"></script>
   <script src="undo.js"></script>
   <script src="complete.js"></script>

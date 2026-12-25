@@ -92,6 +92,13 @@
     const change=timeline.changes?.filter(change=>change.time<=position.time).sort((a,b)=>b.time-a.time)[0];
     return change?change.equipment:(bases[key]?.equipment??timeline.initial??context?.equipment??'');
   }
+  // Guindaste mostrado na grade: só em hora com registro ou em que ele foi escolhido.
+  // Hora vazia fica em branco; ao lançar, vale o guindaste do terno (equipmentFor).
+  function shownEquipment(key,row){
+    if(row?.hasData)return row.equipment||'';
+    const position=equipmentPosition(key),timeline=position&&equipmentTimelines[position.group];
+    return timeline?.changes?.find(c=>c.time===position.time&&c.chosen)?.equipment||'';
+  }
   // Hora sem guindaste: tampas e translado dependem do tipo (STS ou MHC). Usa o
   // guindaste mais próximo do mesmo terno só para o cálculo e avisa para escolher.
   function nearbyEquipment(key){
@@ -114,16 +121,16 @@
     const next=new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
     return JSON.stringify([id,gang,next,1,0]);
   }
-  // onlyHour: a troca vale só para esta hora; a hora seguinte mantém o equipamento que tinha
-  // (horas ainda sem equipamento recebem a escolha, como no primeiro preenchimento).
+  // onlyHour: a troca vale só para esta hora; a hora seguinte fica como estava,
+  // inclusive em branco. Cada hora é preenchida uma por vez, como o DRIVER.
   function setEquipment(context,key,equipment,{onlyHour=false}={}){
     const position=equipmentPosition(key);
     if(!position||context?.id!==position.id||context.gang!==position.gang||!equipmentOptions.includes(equipment))return false;
     const previous=equipmentTimelines[position.group];
     const following=onlyHour?nextHourKey(key):null,nextTime=position.time+3600000;
     const keepNext=following?equipmentFor(context,following):null;
-    const changes=[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment}];
-    if(following&&keepNext&&keepNext!==equipment&&!changes.some(change=>change.time===nextTime))changes.push({time:nextTime,equipment:keepNext});
+    const changes=[...(previous?.changes||[]).filter(change=>change.time!==position.time),{time:position.time,equipment,chosen:true}];
+    if(following&&keepNext!==equipment&&!changes.some(change=>change.time===nextTime))changes.push({time:nextTime,equipment:keepNext});
     const timeline={initial:previous?.initial??bases[key]?.equipment??context.equipment??'',changes:changes.sort((a,b)=>a.time-b.time)};
     equipmentTimelines[position.group]=timeline;
     if(!persist(equipmentKey,equipmentTimelines)){accept(equipmentKey,read(equipmentKey));return false;}
@@ -341,6 +348,8 @@
       const manual=Object.hasOwn(overrides[currentKey]||{},field)&&!input.readOnly;
       origins[field].textContent=field==='GUT'?'Protegido':manual?(isSource(currentKey,field)?(input.dataset.continued?'Excel + novos':'Do Excel'):'Manual'):input.dataset.auto?'Automático':'';
       resets[field].hidden=!manual;
+      const from=input.value&&field!=='GUT'?originOf(currentKey,field):'';
+      if((input.parentElement.dataset.origin||'')!==from)input.parentElement.dataset.origin=from;
     }
   }
   const recalcNote=document.createElement('div');recalcNote.className='excel-recalculate';
@@ -419,6 +428,8 @@
       result[field]=Math.max(result[field]||0,count(source));
     return result;
   }
+  // De onde veio o valor da célula: digitado, do Excel ou calculado. Só para exibir.
+  function originOf(key,field){return !Object.hasOwn(overrides[key]||{},field)?'auto':isSource(key,field)?'excel':'manual';}
   function isSource(key,field){
     const start=bases[key]?.importStart;
     return start&&Object.hasOwn(start.values,field)&&start.values[field]===overrides[key]?.[field];
@@ -591,7 +602,7 @@
     if(currentKey&&activeContext)render(activeContext,currentKey,'',activeText,activeTotal,panel.parentElement);
     window.dispatchEvent(new Event('vos-excel-edited'));
   }
-  window.vosExcel={render,setCell,commitCells,timeMinutes,normalizeTime,sheetColumns:fields.slice(),hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
+  window.vosExcel={originOf,render,setCell,commitCells,timeMinutes,normalizeTime,sheetColumns:fields.slice(),hatchRate,clearTimes,restoreTimes,snapshot,descriptions,format,focusField,clearReviewFocus,flashFields,equipmentFor,shownEquipment,setEquipment,equipmentOptions,currentRow:()=>Object.fromEntries([...counts,...timeFields].map(field=>[field,inputs[field].value||inputs[field].dataset.auto||'']))};
   window.vosExcel.importStart=importStart;
   // A description added in review can refer to moves already in the workbook.
   // Keep the imported baseline intact. Only subsequent new moves add to it.

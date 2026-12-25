@@ -42,6 +42,43 @@
     window.vosLaunch?.imported(plan.rows);
     window.applyImportedFleet(data.fleet,ship.id);
   }
+  // Hora já lançada: o que o Excel tem e está vazio no site. Conta como preenchido
+  // também o que o site calcula pelas frases. Nada que já aparece na grade é trocado.
+  function missingIn(row,site,text){
+    if(row.invalid)return null;
+    if(site.equipment&&row.equipment&&site.equipment!==row.equipment){
+      row.issues=['guindaste diferente no Excel ('+eq(row.equipment)+'), nada foi completado'];return null;
+    }
+    const values={};
+    for(const [code,v] of Object.entries(row.values))
+      if(!/^0+(:0+)?$/.test(v)&&!site.invalid.includes(code)&&site.values[code]==null&&site.minutes[code]==null)values[code]=v;
+    const cells=window.gangHours.read(row).cells||{};
+    const driver=row.mph?.driver&&!Object.hasOwn(cells,row.key)&&!window.gangHours.driverAt(row)?row.mph.driver:'';
+    const phrases=text.trim()?'':row.text;
+    return Object.keys(values).length||driver||phrases?{values,driver,text:phrases}:null;
+  }
+  // Grava só os campos vazios em data (cópia) e devolve a hora como vai ficar.
+  function complete(row,site,context,data){
+    const {texts,values,bases}=data,{key,fill}=row,manual={...values[key],...fill.values};
+    const text=fill.text||texts[key]||'',total=api.summarizeOccurrences(text);
+    const basis={...(bases[key]||{...excel.importBasis(site.equipment),imported:undefined})};
+    if(fill.driver)basis.mph={...basis.mph,driver:fill.driver};
+    const shown={...fill.values};
+    for(const [code,v] of Object.entries(site.values))shown[code]??=String(v);
+    for(const [code,v] of Object.entries(site.minutes))shown[code]??=excel.format(v);
+    const staged={basis,values:shown,text};
+    const check=excel.snapshot(context,key,text,total,true,staged);
+    if(fill.text){
+      // As frases que chegam já estão contadas nos valores: não somam de novo.
+      for(const [code,auto] of Object.entries(check.automatic))if(auto&&!Object.hasOwn(manual,code))manual[code]='';
+      basis.imported=true;basis.importStart=excel.importStart(text,total,manual);
+    }else if(basis.importStart)basis.importStart={...basis.importStart,values:{...basis.importStart.values,...fill.values}};
+    if(fill.text)texts[key]=text;
+    if(Object.keys(manual).length)values[key]=manual;
+    bases[key]=basis;
+    row.issues.push(...check.issues);
+    return staged;
+  }
   function prepare(book,form,source){
     const data=JSON.parse(JSON.stringify(source.data)),{fleet,texts,values,bases,timelines}=data;
     const name=normalize(form.name);
@@ -110,7 +147,15 @@
         const row={...item,id:ship.id,time,...period(time),issues:[...item.issues]};
         row.key=engine.keyOf(row);row.skip=Boolean(occupied(row.key));
         list.push(row);rows.push(row);
-        if(row.skip)continue;
+        if(row.skip){
+          const context={id:ship.id,gang,equipment:kept.get(time)||''},own=texts[row.key]||'';
+          const site=excel.snapshot(context,row.key,own,api.summarizeOccurrences(own),true);
+          row.issues=[];row.fill=missingIn(row,site,own);
+          if(!row.fill)continue;
+          row.skip=false;
+          preview.set(row.key,complete(row,site,context,data));
+          continue;
+        }
         ship.vos ||= {};
         ship.vos.start ??= start;
         if(row.mph?.requested!=null){
@@ -141,7 +186,8 @@
       if(list.some(r=>!r.skip)){
         ship.gangs=Math.max(ship.gangs,gang);
         preserveUntil(Infinity);
-        timeline.changes=[...changes].sort((a,b)=>a[0]-b[0]).map(([time,equipment])=>({time,equipment}));
+        const before=new Map(timeline.changes.map(c=>[c.time,c]));
+        timeline.changes=[...changes].sort((a,b)=>a[0]-b[0]).map(([time,equipment])=>before.get(time)?.equipment===equipment?before.get(time):{time,equipment});
         timelines[groupKey]=timeline;
       }
       const last=list.at(-1);
@@ -152,7 +198,7 @@
     if(!rows.length)throw Error('Selecione pelo menos um terno e um horário.');
     const end=Math.max(...rows.map(r=>r.time));
     const model=engine.analyze(ship,period(end),false,preview);
-    return {ship,data,original:source.original,summary,rows,notes,model,count:preview.size};
+    return {ship,data,original:source.original,summary,rows,notes,model,count:preview.size,filled:rows.filter(r=>r.fill).length};
   }
   const el=(type,text='',cls='')=>{
     const node=document.createElement(type);node.className=cls;node.textContent=text;return node;
@@ -182,20 +228,53 @@
     for(const [key,name] of choices)node.add(new Option(name,key));
     return node;
   };
+  // Início do 1º período do navio no site, ou null se ele ainda não tem lançamentos.
+  function firstPeriod(data,id){
+    const ship=data.fleet.ships.find(s=>s.id===id);
+    if(!ship)return null;
+    if(Number.isFinite(ship.vos?.start))return ship.vos.start;
+    let first=Infinity;
+    for(const part of [data.texts,data.values])for(const [key,value] of Object.entries(part)){
+      if(!(typeof value==='string'?value.trim():Object.keys(value||{}).length))continue;
+      let parts;try{parts=JSON.parse(key);}catch{continue;}
+      if(!Array.isArray(parts)||parts[0]!==id)continue;
+      const t=engine.stamp({date:parts[2],shift:parts[3],hour:0});
+      if(Number.isFinite(t))first=Math.min(first,t);
+    }
+    return first<Infinity?first:null;
+  }
+  // Aviso no rodapé: o que entrou e, em seguida, onde o Ctrl+S vai gravar.
+  async function announce(message,guarding){
+    document.querySelector('.imp-toast')?.remove();
+    const toast=el('div','','imp-toast');toast.setAttribute('role','status');
+    toast.append(el('strong',message));document.body.append(toast);
+    let timer;const last=ms=>{clearTimeout(timer);timer=setTimeout(()=>toast.remove(),ms);};
+    if(!guarding)return last(3800);
+    const result=await guarding;
+    if(!toast.isConnected)return;
+    if(!result)return last(3800);
+    const line=el('span',result.text);toast.append(line);last(result.undo?10000:7000);
+    if(!result.undo)return;
+    const back=el('button','Não usar esta planilha');back.type='button';
+    back.onclick=async()=>{back.remove();line.textContent=await result.undo();last(5000);};
+    // Não some enquanto o ponteiro ou o teclado estiver no aviso.
+    for(const name of ['pointerenter','focusin'])toast.addEventListener(name,()=>clearTimeout(timer));
+    for(const name of ['pointerleave','focusout'])toast.addEventListener(name,()=>last(5000));
+    toast.append(back);
+  }
   function showPreview(book,file,handle,targetId){
     const source=snapshot(),fleet=source.data.fleet;
     const id=crypto.randomUUID?.()||'import-'+Date.now();
     body.replaceChildren();
-    const name=input('import-name',book.ship.name),berth=input('import-berth',book.ship.berth);
+    const name=input('import-name',book.ship.name),berth=window.vosBerth.input(book.ship.berth);berth.id='import-berth';
     name.required=true;name.maxLength=100;name.placeholder='Nome do navio';
-    berth.placeholder='Ex. 04';berth.maxLength=3;
     const target=select('import-target',[]);
     const header=el('div','','imp-fields');
     header.append(field('Navio',name),field('Berço',berth),field('Destino',target));
     function targets(){
       const matches=fleet.ships.slice(0,fleet.count).filter(s=>s.name.trim()&&normalize(s.name)===normalize(name.value));
       target.replaceChildren();
-      for(const ship of matches)target.add(new Option('Completar '+ship.name+' · '+(ship.berth?'berço '+ship.berth:'sem berço'),ship.id));
+      for(const ship of matches)target.add(new Option('Completar '+ship.name+' · '+(ship.berth?'berço '+window.vosBerth.label(ship.berth):'sem berço'),ship.id));
       target.add(new Option('Criar nova operação','new'));
     }
     targets();
@@ -210,11 +289,12 @@
       const shift=select('import-shift-'+g,[['','Selecione'],[7,'07–13'],[13,'13–19'],[19,'19–01'],[1,'01–07']]);shift.value=group.shift||'';
       date.setAttribute('aria-label','Data da primeira escala do '+g+'° terno');shift.setAttribute('aria-label','Primeira escala do '+g+'° terno');
       const count=el('small',group.rows.length+(group.rows.length===1?' horário':' horários'));
-      controls[g]={enabled,date,shift,excluded:new Set()};
+      const align=el('div','','imp-align');align.hidden=true;
+      controls[g]={enabled,date,shift,align,excluded:new Set(),fileDate:group.date||'',fileShift:group.shift||'',touched:false};
       row.append(lab,count,date,shift);choose.append(row);
       if(book.groups.length>1){
         const copy=el('button','Aplicar aos demais');copy.type='button';
-        copy.onclick=()=>{for(const c of Object.values(controls)){c.date.value=date.value;c.shift.value=shift.value;}update();};
+        copy.onclick=()=>{for(const c of Object.values(controls)){c.date.value=date.value;c.shift.value=shift.value;c.touched=true;}update();};
         row.append(copy);
       }
       const details=el('details','','imp-lines');details.append(el('summary','Conferir e selecionar horários'));
@@ -226,9 +306,32 @@
         box.onchange=()=>{if(box.checked)controls[g].excluded.delete(item.n);else controls[g].excluded.add(item.n);update();};
         item.label=label;
       }
-      choose.append(details);
+      choose.append(align,details);
       enabled.onchange=()=>{date.disabled=shift.disabled=details.hidden=!enabled.checked;update();};
-      date.onchange=shift.onchange=update;
+      date.onchange=shift.onchange=()=>{controls[g].touched=true;update();};
+    }
+    // Planilha sem data: a linha 19 é o 1º período, então vale o 1º período do navio escolhido.
+    function suggestDates(){
+      const first=firstPeriod(source.data,target.value),slot=first==null?null:period(first);
+      for(const c of Object.values(controls)){
+        if(c.touched||c.fileDate)continue;
+        const fits=slot&&(!c.fileShift||c.fileShift===slot.shift);
+        c.date.value=fits?slot.date:'';c.shift.value=c.fileShift||(fits?slot.shift:'');
+      }
+    }
+    // A data escolhida não é a do 1º período do navio: os horários entrariam em outro período.
+    function checkStart(c){
+      const first=firstPeriod(source.data,target.value),chosen=engine.stamp({date:c.date.value,shift:+c.shift.value,hour:0});
+      c.align.replaceChildren();
+      c.align.hidden=first==null||!c.enabled.checked||!c.date.value||!c.shift.value||!Number.isFinite(chosen)||chosen===first;
+      if(c.align.hidden)return;
+      const slot=period(first),name=engine.dateLabel(first)+' · '+c.shift.querySelector('option[value="'+slot.shift+'"]').textContent;
+      c.align.append(el('span','No site, o 1º período deste navio é '+name+'. Com a data escolhida, os horários entram em outro período.'));
+      if(!c.fileShift||c.fileShift===slot.shift){
+        const use=el('button','Usar '+name);use.type='button';
+        use.onclick=()=>{c.date.value=slot.date;c.shift.value=slot.shift;c.touched=true;update();};
+        c.align.append(use);
+      }
     }
     let plan,continuation='',delay;
     dialog.addEventListener('close',()=>clearTimeout(delay),{once:true});
@@ -237,6 +340,7 @@
       const groups={};
       for(const group of book.groups){
         const g=group.gang,ctrl=controls[g];
+        checkStart(ctrl);
         const choice=groups[g]={date:ctrl.date.value,shift:+ctrl.shift.value,enabled:ctrl.enabled.checked,excluded:ctrl.excluded};
         for(const item of group.rows){
           const time=engine.stamp(choice)+(item.block*6+item.hour)*hour;
@@ -247,9 +351,9 @@
       try{
         plan=prepare(book,{id,name:name.value,berth:berth.value.trim().replace(/^(?:JBS\s*)?0*([1-4])$/i,'0$1'),target:target.value,groups},source);
       }catch(e){error.textContent=e.message;return;}
-      const {summary,rows,count,model,notes}=plan;
+      const {summary,rows,count,filled,model,notes}=plan;
       const kept=rows.length-count;
-      const title=el('div','','av-split');title.append(el('h3','Prévia da operação'),el('strong',count+' para importar · '+kept+' já salvos'));
+      const title=el('div','','av-split');title.append(el('h3','Prévia da operação'),el('strong',[(count-filled||!filled)&&(count-filled)+' para importar',filled&&filled+' para completar',(kept||!filled)&&kept+' já salvos'].filter(Boolean).join(' · ')));
       result.append(title);
       if(book.verification?.length){
         const audit=el('details','','imp-audit');
@@ -264,9 +368,28 @@
         }
         result.append(audit);
       }
-      if(kept)result.append(el('small','Horários já preenchidos no site serão mantidos por inteiro.'));
+      // Hora já salva é mantida por inteiro: mostra o que o Excel tem de diferente nela.
+      const saved=new Map(model.records.map(r=>[engine.keyOf(r),r.row]));
+      const differs=row=>Object.entries(row.values).filter(([code,v])=>{
+        const own=saved.get(row.key),n=own?.values[code]??own?.minutes[code];
+        const there=/:/.test(v)?v.split(':').reduce((h,m)=>h*60+ +m,0):+v;
+        return (n??0)!==there;
+      }).map(([code,v])=>code+' '+v).join(' · ');
+      if(filled)result.append(el('small','Nas horas já lançadas, só os campos vazios serão completados. Desmarque em Conferir e selecionar horários as que não quiser.'));
+      if(kept||filled){
+        const n=rows.filter(r=>(r.skip||r.fill)&&differs(r)).length;
+        result.append(el('small','O que já está preenchido no site não muda.'+(n?' '+n+(n===1?' deles tem':' deles têm')+' valores diferentes no Excel. Veja em Conferir e selecionar horários.':'')));
+      }
       for(const row of rows){
-        const note=row.skip?'Já salvo no site. Será mantido.':row.issues.join(' · ');
+        const other=(row.skip||row.fill)&&differs(row),kept=other?' Mantém o do site; no Excel está '+other+'.':'';
+        const issues=row.issues.join(' · ');
+        const note=row.skip?'Já salvo no site. Será mantido.'+kept+(issues?' '+issues[0].toUpperCase()+issues.slice(1)+'.':''):issues;
+        if(row.fill){
+          const parts=[...Object.entries(row.fill.values).map(([k,v])=>k+' '+v),row.fill.driver&&'DRIVER '+row.fill.driver,row.fill.text&&'observações'].filter(Boolean);
+          row.label.parentElement.append(el('small','Completa '+parts.join(' · ')+'.'+kept,'imp-note imp-fill'));
+          const list=row.label.closest('details');
+          if(!list.dataset.shown){list.dataset.shown='1';list.open=true;}
+        }
         if(note)row.label.parentElement.append(el('small',note,'imp-note'));
       }
       const grid=el('div','','imp-table');
@@ -301,7 +424,7 @@
             const starts=Object.values(controls).filter(c=>c.enabled.checked).map(c=>({date:c.date.value,shift:+c.shift.value}));
             const latest=plan.summary.reduce((a,b)=>a.last.time>b.last.time?a:b);
             dialog.close();api.open(ship,{...period(latest.last.time),gang:latest.gang});
-            window.vosLink.offer(ship,file,handle,starts);
+            announce(ship.name,window.vosLink.offer(ship,file,handle,starts));
           };
           error.append(' ',keep);
         }
@@ -317,8 +440,8 @@
       result.append(field('Continuar em',resume));
       confirm.disabled=false;
     }
-    name.oninput=()=>{targets();confirm.disabled=true;clearTimeout(delay);delay=setTimeout(update,180);};
-    berth.oninput=target.onchange=update;
+    name.oninput=()=>{targets();suggestDates();confirm.disabled=true;clearTimeout(delay);delay=setTimeout(update,180);};
+    berth.oninput=update;target.onchange=()=>{suggestDates();update();};suggestDates();
     dialog.querySelector('form').onsubmit=event=>{
       event.preventDefault();if(!plan||confirm.disabled)return;
       confirm.disabled=true;
@@ -330,12 +453,12 @@
       dialog.close();
       api.open(plan.ship,{...start,gang:chosen.gang});
       if(resume==='analysis')$('nav-analysis').click();
-      if(resume!=='analysis'&&/\.xlsm$/i.test(file.name)&&window.vosLink){
+      let guarding;
+      if(/\.xlsm$/i.test(file.name)&&window.vosLink){
         const starts=Object.values(controls).filter(c=>c.enabled.checked).map(c=>({date:c.date.value,shift:+c.shift.value}));
-        window.vosLink.offer(plan.ship,file,handle,starts);
+        guarding=window.vosLink.offer(plan.ship,file,handle,starts);
       }
-      const toast=el('div',plan.ship.name+' · '+plan.count+(plan.count===1?' horário importado':' horários importados'),'imp-toast');
-      toast.setAttribute('role','status');document.body.append(toast);setTimeout(()=>toast.remove(),3800);
+      announce(plan.ship.name+' · '+[plan.count-plan.filled&&(plan.count-plan.filled)+(plan.count-plan.filled===1?' horário importado':' horários importados'),plan.filled&&plan.filled+(plan.filled===1?' horário completado':' horários completados')].filter(Boolean).join(' · '),guarding);
     };
     update();
   }

@@ -72,14 +72,21 @@
     live.scrollIntoView?.({block:'center'});
     document.querySelector('#phrase-hours [aria-pressed=true]')?.focus({preventScroll:true});
   };
-  const footer=el('button','','period-plus'),collapsed=new Set(),remember=new Map();
+  const footer=el('button','','period-plus'),collapsed=new Map(),remember=new Map();
+  // Só o período em edição abre sozinho: a grade fica à vista sem rolar. O botão
+  // "Mostrar todos" abre os demais e a escolha vale para as próximas visitas.
+  const showPast=()=>!!window.vosUi?.get('past');
+  const isClosed=(id,active)=>collapsed.has(id)?collapsed.get(id):!active&&!showPast();
+  const tools=el('div','','period-tools-bar'),sumText=el('span'),key=el('span','','sheet-key'),toggleAll=el('button');
+  toggleAll.type='button';
+  toggleAll.onclick=()=>morph(()=>{collapsed.clear();window.vosUi?.set('past',!showPast());signature='';render(lastStates);});
+  for(const [cls,text] of [['key-manual','Digitado'],['key-calc','Calculado']]){const item=el('span');item.append(el('i','',cls),document.createTextNode(text));key.append(item);}
+  tools.append(sumText,key,toggleAll);
   footer.type='button';
-  let signature='',last='',editing='',jumpTo='';
+  let signature='',last='',editing='',lastStates=null;
   function open(t,index,field){
     const p=period(t);
-    jumpTo=String(t);
     R.switchHour(p.date,p.shift,index??remember.get(editing+'@'+t)??0);
-    jumpTo='';
     if(!field)return;
     const hour=window.getVosSchedule().hour;
     const control=field==='REQ'?live.querySelector('.req-select'):live.querySelector('.sheet-value[data-row="'+hour+'"][data-field="'+field+'"] :is(select,input)');
@@ -87,9 +94,8 @@
     else if(field==='CHANGE')window.vosStatement.change();
     else window.vosPeriodSheet.select(hour,field);
   }
-  function preview(t,slot,states,req){
+  function preview(t,slot,states,req,{lines,summary}){
     const frame=el('div','','period-preview'),grid=el('div','','period-matrix');
-    const {lines,summary}=window.vosPeriodSheet.sheetData(states,slot,req);
     const fields=Array.from(live.querySelectorAll('.sheet-label'),n=>n.dataset.field);
     const number=k=>['LOAD','DISCH','HCM','GBM','HLL'].includes(k);
     const fmt=(k,v)=>v==null?'':number(k)?v:E.format(v);
@@ -99,7 +105,7 @@
       row.type='button';row.style.gridRow=String(hour+2);
       const hh=pad(slot.shift+hour)+'×'+pad(slot.shift+hour+1);
       row.setAttribute('aria-label','Editar '+hh+' · '+label(slot));
-      const text={HORA:hh,REQ:'',CRANE:r.equipment?.replace(/(\d+)$/,' $1')||'—',DRIVER:window.gangHours.driverAt({...slot,hour})||'—',
+      const text={HORA:hh,REQ:'',CRANE:E.shownEquipment(window.vosAnalysis.keyOf({...slot,hour}),r).replace(/(\d+)$/,' $1')||'—',DRIVER:window.gangHours.driverAt({...slot,hour})||'—',
         CHANGE:adjust.change||'',GUT:gut?E.format(gut):'',TOTAL:r.hasData?E.format(qty):''};
       for(const k of fields){
         const missing=r.invalid.includes(k)||r.missingTimes.includes(k);
@@ -178,7 +184,7 @@
     }
     return {filled,commit};
   }
-  let visibleTimes=[],asking;
+  let visibleTimes=[],asking,drawn=new Map();
   function requestRemoval(t,name,bar){
     asking?.remove();
     const ctx=window.getGangPhraseContext(),now=stamp(window.getVosSchedule()),id=editing+'@'+t;
@@ -209,6 +215,41 @@
     bar.append(asking);cancel.focus({preventScroll:true});
     asking.onkeydown=e=>{if(e.key==='Escape')cancel.click();};
   }
+  // Mudar a data ou a escala: leva as 6 horas inteiras (period-move.js).
+  function requestMove(t,name,bar){
+    asking?.remove();
+    const P=window.vosAssistant,M=window.vosPeriodMove,ctx=window.getGangPhraseContext(),ship=P.ship();
+    const from=period(t),others=M.gangsAt(ship,t).filter(g=>g!==ctx.gang);
+    asking=el('form','','period-confirm period-move-box');
+    const date=el('input'),shift=el('select'),all=el('input'),info=el('small'),go=P.btn('Mudar data',()=>{},'period-go');
+    date.type='date';date.value=from.date;date.required=true;
+    for(const n of [7,13,19,1])shift.append(new Option(pad(n)+':00 – '+pad(n+6)+':00',n));
+    shift.value=from.shift;all.type='checkbox';all.checked=others.length>0;go.type='submit';info.setAttribute('role','status');
+    const fields=el('div','','period-move-fields');fields.append(P.label('Nova data',date),P.label('Escala',shift));
+    if(others.length){const line=el('label','','period-move-all');line.append(all,'Levar também '+others.map(g=>g+'º').join(', ')+' terno'+(others.length>1?'s':''));fields.append(line);}
+    const gangs=()=>all.checked?[ctx.gang,...others]:[ctx.gang],target=()=>stamp({date:date.value,shift:+shift.value});
+    const check=()=>{
+      const to=target(),stop=M.problem(ship,gangs(),t,to);
+      go.disabled=!!stop;
+      info.textContent=stop||'Leva valores, observações, guindaste e operador das 6 horas para '+label(period(to))+'.';
+    };
+    date.oninput=shift.onchange=all.onchange=check;
+    const cancel=P.btn('Cancelar',()=>{asking.remove();bar.querySelector('.period-move').focus();});
+    asking.append(el('strong','Mudar a data do '+name),fields,info,cancel,go);
+    asking.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();cancel.click();}};
+    asking.onsubmit=e=>{
+      e.preventDefault();
+      const to=target(),list=gangs(),hour=window.getVosSchedule().hour,id=editing+'@'+t;
+      try{M.move(ship.id,list,t,to);}catch(error){info.textContent=error.message;return;}
+      asking.remove();collapsed.delete(id);remember.delete(id);cache=null;signature='';
+      const p=period(to);R.switchHour(p.date,p.shift,hour);
+      window.dispatchEvent(new Event('vos-records-synced'));window.dispatchEvent(new Event('vos-equipment-updated'));P.refresh();
+      const done=list.map(g=>g+'º').join(', ')+' terno'+(list.length>1?'s':'')+' · agora em '+label(p)+' · Ctrl+Z desfaz';
+      P.notify(done);
+      window.vosLink?.describe?.(ship.id).then(link=>{if(link)P.notify(done+'. A planilha '+link.name+' foi guardada com a data antiga: confira em Planilha VOS antes de salvar.');}).catch(()=>{});
+    };
+    bar.append(asking);check();date.focus({preventScroll:true});
+  }
   function header(section,t,active,stats,name){
     const id=editing+'@'+t,p=period(t);
     const bar=el('div','','period-head'),fold=el('button','','period-fold');
@@ -220,15 +261,15 @@
       el('small',stats.hours+'/6 h'),el('em',active?'Em edição':'Editar'));
     fold.type='button';
     function sync(){
-      const closed=collapsed.has(id);
+      const closed=isClosed(id,active);
       section.classList.toggle('period-closed',closed);
       fold.textContent=closed?'+':'−';
       fold.title=(closed?'Expandir ':'Minimizar ')+name;
       fold.setAttribute('aria-label',fold.title);
       fold.setAttribute('aria-expanded',String(!closed));
     }
-    fold.onclick=()=>{if(collapsed.has(id))collapsed.delete(id);else collapsed.add(id);sync();};
-    sync();bar.append(fold,line);
+    fold.onclick=()=>morph(()=>{collapsed.set(id,!isClosed(id,active));sync();});
+    sync();bar.sync=sync;bar.append(fold,line);
     if(active&&!back.hidden){
       const jump=el('button','Observações ↓','period-jump');
       jump.type='button';
@@ -238,6 +279,12 @@
       };
       bar.append(jump);
     }
+    if(stats.hours){
+      const shift=window.vosAssistant.btn('',()=>requestMove(t,name,bar),'period-move');
+      shift.title='Mudar a data do '+name+' · '+label(p);shift.setAttribute('aria-label',shift.title);
+      shift.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h7M15 18h7m-3-3 3 3-3 3"/></svg>';
+      bar.append(shift);
+    }
     const trash=window.vosAssistant.btn('',()=>requestRemoval(t,name,bar),'period-delete');
     trash.title='Excluir '+name+' · '+label(p);
     trash.setAttribute('aria-label',trash.title);
@@ -245,19 +292,34 @@
     bar.append(trash);
     return bar;
   }
+  // O navio, as ferramentas e os indicadores ficam presos no topo (interface.css, seção 5).
+  // Cada faixa para logo abaixo da anterior, com a altura que ela tem de verdade.
+  function pinTop(strip){
+    const panel=strip.closest('.phrase-panel');
+    if(!panel||typeof ResizeObserver!=='function')return;
+    const nav=panel.querySelector('.book-nav'),bar=window.gangHours.bar;
+    const measure=()=>{
+      for(const [name,n] of [['--pin-nav',nav],['--pin-bar',bar],['--pin-strip',strip]])if(n?.offsetHeight)panel.style.setProperty(name,n.offsetHeight+'px');
+    };
+    const watch=new ResizeObserver(measure);
+    for(const n of [nav,bar,strip])if(n)watch.observe(n);
+    measure();
+  }
   function render(states){
     const ctx=window.getGangPhraseContext(),panel=document.querySelector('.phrase-panel .excel-panel');
     if(!ctx||!states||!panel)return;
+    lastStates=states;
     if(!list.isConnected){
       const strip=el('div','','period-strip');
       schedule.after(strip);strip.append(window.vosMph.panel);
       const scroll=panel.querySelector('.sheet-scroll'),copy=panel.querySelector('.sheet-copy-bar');
       (copy||scroll).before(list);
       list.className='period-stack';
-      list.append(before,live,after,footer,notice);
+      list.append(tools,before,live,after,footer,notice);
       document.querySelector('.sheet-remarks strong').after(back);
       live.append(title);if(copy)live.append(copy);live.append(scroll);
       strip.after(window.gangHours.bar);
+      pinTop(strip);
     }
     const key=storage+JSON.stringify([ctx.id,ctx.gang]),now=stamp(window.getVosSchedule());
     const history=previous(ctx,now,key);
@@ -279,7 +341,9 @@
     signature=sig;
     const all={load:0,disch:0,delay:0};
     const offsets=new Map([...list.querySelectorAll('.period-preview')].map(e=>[e.dataset.time,e.scrollLeft]));
+    asking?.remove();
     before.replaceChildren();after.replaceChildren();notice.textContent='';
+    const pool=drawn;drawn=new Map();
     times.forEach(t=>{
       const stats=items.get(t),slot={...ctx,...period(t)};
       const req=window.vosStatement.requested(slot,!!stats.hours,ship);
@@ -287,13 +351,25 @@
       const num=1+(t-(ship?.vos?.start??times[0]))/21600000;
       const name=num>0&&num<=16?num+'º período':'Fora do VOS';
       if(t===now){title.replaceChildren(header(live,t,true,stats,name));return;}
-      const section=el('section','','period-past');
-      section.append(header(section,t,false,stats,name),preview(t,slot,stats.mph,req));
+      // Período sem mudança reaproveita o que já está desenhado.
+      const data=window.vosPeriodSheet.sheetData(stats.mph,slot,req);
+      const mark=JSON.stringify([key,name,req,stats,data,stats.mph.map((_,hour)=>window.gangHours.driverAt({...slot,hour})||'')]);
+      let section=pool.get(t)?.mark===mark?pool.get(t).section:null;
+      if(section)section.firstChild.sync();
+      else{
+        section=el('section','','period-past');
+        section.append(header(section,t,false,stats,name),preview(t,slot,stats.mph,req,data));
+      }
+      drawn.set(t,{mark,section});
       (t<now?before:after).append(section);
       const frame=section.lastChild;frame.dataset.time=t;
       frame.scrollLeft=offsets.get(String(t))||0;
     });
     total.textContent='Total do '+ctx.gang+'º terno · '+amount(all);
+    sumText.textContent=times.length+(times.length===1?' período':' períodos')+' · '+amount(all);
+    toggleAll.hidden=times.length<2;
+    toggleAll.textContent=showPast()?'Recolher os outros períodos':'Mostrar todos os períodos';
+    toggleAll.setAttribute('aria-pressed',String(showPast()));
     const next=times.at(-1)+6*3600000;
     footer.title='Adicionar '+label(period(next));
     footer.textContent='+ Adicionar período · '+label(period(next));
@@ -310,81 +386,154 @@
   // desenham só o último estado. A primeira montagem continua imediata.
   const deferPaint=typeof requestAnimationFrame==='function'&&!/jsdom/i.test(navigator.userAgent||'');
   let pendingStates=null,frame=0;
-  // Troca de período: a grade e a lista de períodos mudam no mesmo quadro. A grade
-  // aparece onde estava o período clicado (ou fica onde estava) e os outros
-  // períodos deslizam até a nova posição, sem salto.
-  function positions(){
-    const map=new Map();
-    for(const sec of list.querySelectorAll('.period-past')){
-      const t=sec.querySelector('.period-preview')?.dataset.time;
-      if(t)map.set(t,sec.getBoundingClientRect().top);
-    }
-    const old=last.split('@')[1];
-    if(old)map.set('live:'+old,live.getBoundingClientRect().top);
+  // ---- Movimento contínuo ao trocar de período, de terno ou ao recolher ----
+  // O layout novo é aplicado de uma vez; cada bloco parte de onde estava na tela e
+  // desliza até o lugar novo (transform), enquanto o período que abre se revela e o
+  // que fecha se recolhe (clip-path) no mesmo ritmo. Nada salta e nada é digitável
+  // com atraso: os campos já estão prontos desde o primeiro quadro.
+  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const EASE='cubic-bezier(.3,.75,.25,1)',TIME=280;
+  const fluid=()=>deferPaint&&!calm?.matches&&typeof live.animate==='function';
+  const shown=n=>n.offsetHeight>0;
+  const timeOf=sec=>sec===live?last.split('@')[1]:sec.querySelector('.period-preview')?.dataset.time;
+  const sections=()=>[...before.children,...(live.isConnected?[live]:[]),...after.children];
+  // Blocos que podem mudar de lugar: os do painel, os da lista e cada período.
+  function movers(){
+    const map=new Map(),panel=list.closest('.phrase-panel');
+    if(!panel)return map;
+    for(const n of [...panel.children,...list.parentElement.children,tools,footer])if(!n.contains(list)&&shown(n))map.set(n,n);
+    for(const sec of sections()){const t=timeOf(sec);if(t)map.set('t'+t,sec);}
     return map;
+  }
+  const headOf=sec=>sec.firstElementChild?.offsetHeight||0;
+  // Quanto do corpo do período está à mostra agora, inclusive no meio de um recolhimento.
+  function bodyOf(n){
+    const open=!n.classList.contains('period-closed'),full=open?n.offsetHeight-headOf(n):0;
+    const inset=/^inset\(([^)]*)\)/.exec(getComputedStyle(n).clipPath||'')?.[1].split(' ').map(parseFloat);
+    const bottom=inset?inset[2]??inset[0]:0;
+    return open?Math.max(0,full-Math.max(0,bottom)):Math.max(0,-bottom>2?-bottom:0);
+  }
+  // Lê a posição visível agora, inclusive no meio de outro movimento.
+  function snapshot(){
+    const spots=new Map();
+    for(const [k,n] of movers())spots.set(k,{top:n.getBoundingClientRect().top,body:typeof k==='string'?bodyOf(n):0});
+    return {spots,live:'t'+last.split('@')[1],at:performance.now()};
+  }
+  let playing=[];
+  function halt(){
+    const old=playing;playing=[];
+    for(const {a,end} of old){a.cancel();end?.();}
+  }
+  // Faixa livre da tela: abaixo do topo fixo e acima da borda de baixo.
+  function viewTop(){
+    const panel=list.closest('.phrase-panel');let end=0;
+    for(const n of panel?.querySelectorAll(':scope>:is(.book-nav,.period-strip)')||[]){
+      const css=getComputedStyle(n);
+      if(css.position==='sticky')end=Math.max(end,(parseFloat(css.top)||0)+n.offsetHeight);
+    }
+    return end+8;
+  }
+  function settleScroll(was,row){
+    const top=viewTop(),old=was.spots.get(was.live),box=live.getBoundingClientRect();
+    let delta=0;
+    if(old&&old.top+old.body<top){
+      // A grade estava acima da vista (ex.: digitando nas observações): o que está à vista não se mexe.
+      for(const [k,n] of movers()){
+        const w=was.spots.get(k);
+        if(w&&w.top>=top){delta=n.getBoundingClientRect().top-w.top;break;}
+      }
+    }else{
+      if(row!=null){const now=document.querySelector('#phrase-hours [aria-pressed=true]');if(now)delta=now.getBoundingClientRect().top-row;}
+      const a=box.top-delta,b=box.bottom-delta,end=innerHeight-10;
+      if(b>end)delta+=Math.min(b-end,a-top);else if(a<top)delta-=top-a;
+    }
+    if(Math.abs(delta)>=1)window.scrollBy({top:delta,behavior:'instant'});
+  }
+  function morph(change,was=null,row=null,scroll=false){
+    if(!fluid()||!list.isConnected){change();return;}
+    was??=snapshot();
+    const root=document.documentElement,anchor=root.style.overflowAnchor;root.style.overflowAnchor='none';
+    halt();change();
+    // Libera as alturas reservadas da escala anterior antes de medir (motion.js).
+    window.vosStableLayout?.check();
+    if(scroll)window.vosAssistant.settle?.(TIME+40);
+    if(scroll)settleScroll(was,row);
+    const next=[];
+    for(const [k,n] of movers()){
+      const top=n.getBoundingClientRect().top,w=was.spots.get(k);
+      const open=!n.classList.contains('period-closed'),head=typeof k==='string'?headOf(n):0;
+      next.push({k,n,w,dy:w?w.top-top:0,open,head,body:head&&open?n.offsetHeight-head:0});
+    }
+    const place=layoutTop();
+    // Daqui em diante só escreve: nada volta a medir a página neste clique.
+    const timing={duration:TIME,easing:EASE};
+    for(const {k,n,w,dy,open,head,body} of next){
+      const from={},to={};
+      if(Math.abs(dy)>=1&&Math.abs(dy)<innerHeight*1.5){from.transform='translateY('+dy+'px)';to.transform='none';}
+      let closing=false;
+      if(typeof k==='string'){
+        if(!w){from.opacity=0;to.opacity=1;}
+        else if(open&&!(was.live===k&&k==='t'+last.split('@')[1])&&w.body<body-2){from.clipPath='inset(-2px -2px '+(body-w.body)+'px -2px)';to.clipPath='inset(-2px)';}
+        else if(!open&&w.body){
+          // Conteúdo do período que fecha: continua visível fora do fluxo até terminar de recolher.
+          closing=true;n.style.setProperty('--corpo',w.body+'px');n.style.height=head+'px';n.classList.add('period-closing');
+          from.clipPath='inset(-2px -2px '+(-w.body)+'px -2px)';to.clipPath='inset(-2px)';
+        }
+      }
+      if(!Object.keys(from).length)continue;
+      const a=n.animate([from,to],timing),end=closing?()=>{n.classList.remove('period-closing');n.style.height='';n.style.removeProperty('--corpo');}:null;
+      if(end)a.onfinish=end;
+      playing.push({a,end});
+    }
+    root.style.overflowAnchor=anchor;
+    holdAt(place);
   }
   // Blocos acima (MPH, faixas de status) ainda podem mudar de altura nos quadros
   // seguintes: mantém a grade no lugar por meio segundo, corrigindo antes de pintar.
-  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  // Usa a posição do layout, que não inclui o deslizamento em andamento.
+  const layoutTop=()=>{let y=-window.scrollY;for(let n=live;n;n=n.offsetParent)y+=n.offsetTop;return y;};
   let holds=0;
+  window.vosPeriodView={top:viewTop,release(){holds++;document.documentElement.style.overflowAnchor='';}};
   function holdAt(anchor){
-    if(!deferPaint)return;
     const until=performance.now()+500;let stop=false,frames=0;
     // A ancoragem de rolagem do navegador brigaria com esta correção: fica desligada só agora.
-    const root=document.documentElement;root.style.overflowAnchor='none';holds++;
+    const root=document.documentElement;root.style.overflowAnchor='none';const mine=++holds;
     const cancel=()=>{stop=true;};
-    for(const ev of ['wheel','touchstart','keydown','mousedown'])window.addEventListener(ev,cancel,{once:true,passive:true});
-    (function hold(){
+    const events=['wheel','touchstart','keydown','mousedown'];
+    for(const ev of events)window.addEventListener(ev,cancel,{once:true,passive:true});
+    requestAnimationFrame(function hold(){
       // Meio segundo e pelo menos 20 quadros (em aba lenta os quadros espaçam).
-      if(stop||performance.now()>until&&++frames>20){if(!--holds)root.style.overflowAnchor='';return;}
-      const drift=live.getBoundingClientRect().top-anchor;
-      if(Math.abs(drift)>0.5)window.scrollBy(0,drift);
+      if(stop||mine!==holds||performance.now()>until&&++frames>20){
+        for(const ev of events)window.removeEventListener(ev,cancel);
+        if(mine===holds)root.style.overflowAnchor='';
+        return;
+      }
+      const drift=layoutTop()-anchor;
+      if(Math.abs(drift)>=1)window.scrollBy({top:drift,behavior:'instant'});
       requestAnimationFrame(hold);
-    })();
+    });
   }
-  // Troca de terno: a grade fica onde está enquanto o conteúdo acima se ajusta.
-  // A posição é lida no clique (antes de a troca mexer no layout) e usada no evento.
+  // Posições lidas no clique ou na tecla, antes de a troca mexer no layout.
   let pressed=null;
-  document.addEventListener('pointerdown',()=>{if(list.isConnected&&live.offsetParent)pressed={top:live.getBoundingClientRect().top,at:performance.now()};},true);
-  document.addEventListener('keydown',e=>{if(e.altKey&&list.isConnected&&live.offsetParent)pressed={top:live.getBoundingClientRect().top,at:performance.now()};},true);
-  window.addEventListener('vos-context',()=>{
-    if(!list.isConnected||!live.offsetParent)return;
-    const top=pressed&&performance.now()-pressed.at<1500?pressed.top:live.getBoundingClientRect().top;pressed=null;
-    if(top>-200&&top<innerHeight)holdAt(top);
-    if(deferPaint&&!calm?.matches&&typeof live.animate==='function')
-      for(const n of [live.querySelector('.sheet-scroll'),before,after])n?.animate([{opacity:.45},{opacity:1}],{duration:180,easing:'cubic-bezier(.2,.7,.2,1)'});
-  });
-  function settle(before,states){
-    const now=String(stamp(window.getVosSchedule()));
-    // Clique num período: a grade aparece onde ele estava. Teclado ou escala: fica onde está.
-    const anchor=(jumpTo===now?before.get(now):null)??before.get('live:'+last.split('@')[1]);
-    const oldLive=last.split('@')[1];
-    render(states);
-    // Libera as alturas reservadas da escala anterior antes de medir (motion.js).
-    window.vosStableLayout?.check();
-    if(!deferPaint||anchor==null)return;
-    const delta=live.getBoundingClientRect().top-anchor;
-    if(Math.abs(delta)>1)window.scrollBy(0,delta);
-    holdAt(anchor);
-    if(calm?.matches||typeof live.animate!=='function')return;
-    const ease='cubic-bezier(.2,.7,.2,1)';
-    for(const sec of list.querySelectorAll('.period-past')){
-      const t=sec.querySelector('.period-preview')?.dataset.time;
-      const from=t===oldLive?before.get('live:'+oldLive):before.get(t);
-      if(from==null)continue;
-      const dy=from-sec.getBoundingClientRect().top;
-      if(Math.abs(dy)<2)continue;
-      sec.animate([{transform:'translateY('+dy+'px)',opacity:t===oldLive?.4:1},{transform:'none',opacity:1}],{duration:220,easing:ease});
-    }
-    live.querySelector('.sheet-scroll')?.animate([{opacity:.35},{opacity:1}],{duration:200,easing:ease});
-    live.querySelector('.period-head')?.animate([{opacity:.5},{opacity:1}],{duration:160,easing:ease});
+  const press=row=>{pressed=fluid()&&list.isConnected&&live.offsetParent?{...snapshot(),row}:null;};
+  document.addEventListener('pointerdown',e=>{
+    const hour=e.target.closest?.('.period-hour');
+    press(hour?hour.getBoundingClientRect().top:null);
+  },true);
+  document.addEventListener('keydown',e=>{if(e.altKey)press(null);},true);
+  function settle(states){
+    const was=pressed&&performance.now()-pressed.at<1500?pressed:null;pressed=null;
+    const gang=last.split('@')[0]!==gangKey();
+    morph(()=>render(states),was,was?.row,true);
+    // Terno novo: os valores mudam no lugar, com uma passagem curta.
+    if(gang&&fluid())playing.push({a:live.querySelector('.sheet-scroll').animate([{opacity:.6},{opacity:1}],{duration:160,easing:'ease-out'})});
   }
+  const gangKey=()=>{const ctx=window.getGangPhraseContext();return ctx?storage+JSON.stringify([ctx.id,ctx.gang]):'';};
   function queueRender(states){
-    const ctx=window.getGangPhraseContext();
-    const nowKey=ctx&&storage+JSON.stringify([ctx.id,ctx.gang])+'@'+stamp(window.getVosSchedule());
-    if(list.isConnected&&last&&nowKey&&nowKey!==last&&last.split('@')[0]===nowKey.split('@')[0]){
+    const nowKey=gangKey()&&gangKey()+'@'+stamp(window.getVosSchedule());
+    if(list.isConnected&&live.offsetParent&&last&&nowKey&&nowKey!==last){
       if(frame&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(frame);frame=0;pendingStates=null;
-      settle(positions(),states);return;
+      settle(states);return;
     }
     if(!deferPaint||!list.isConnected||document.hidden){render(states);return;}
     pendingStates=states;

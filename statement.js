@@ -100,18 +100,6 @@
     const before=Math.min(adj.outside,lead||0);
     return (occupied(-1)?0:before)+(occupied(1)||adj.second?0:adj.outside-before);
   }
-  function setNavigation(summaryOpen){
-    for(const [id,on] of [['nav-summary',summaryOpen],['nav-phrases',true]]){
-      const n=document.getElementById(id);n.classList.toggle('active',on);
-      if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
-    }
-  }
-  window.addEventListener('vos-view',e=>{
-    if(e.detail!=='phrases'){
-      document.getElementById('nav-summary').classList.remove('active');
-      document.getElementById('nav-summary').removeAttribute('aria-current');
-    }
-  });
   // Resumo do navio com alterações não salvas: ao sair pelo botão, pergunta; ao
   // trocar de navio/terno, salva sozinho (ou avisa se algo impede).
   let pendingBook=null;
@@ -130,7 +118,6 @@
     }
     pendingBook=null;
     panel.querySelector('.req-confirm')?.remove();
-    if(document.body.dataset.view==='phrases')setNavigation(false);
     panel.classList.remove('book-open');home.setAttribute('aria-pressed','false');
   }
   window.addEventListener('vos-context',close);
@@ -478,8 +465,8 @@
     const owned={...ship.vos?.auto},patch={vos:{...ship.vos}};let changed=false;
     for(const [k,[value,source]] of Object.entries(autoValues(ship))){
       const now=String((shipKeys.includes(k)?ship[k]:ship.vos?.[k])??'').trim();
-      if(now&&owned[k]?.value!==now)continue;
-      if(now===value)continue;
+      if(k==='berth'){if(!window.vosBerth.fromPilots(ship))continue;}
+      else if(now&&owned[k]?.value!==now||now===value)continue;
       if(shipKeys.includes(k))patch[k]=value;else patch.vos[k]=value;
       owned[k]={value,source};changed=true;
     }
@@ -493,20 +480,20 @@
     let ship=currentShip();
     if(!ship)return;
     ship=autoFill(ship);
-    setNavigation(true);panel.classList.add('book-open');home.setAttribute('aria-pressed','true');
+    panel.classList.add('book-open');home.setAttribute('aria-pressed','true');
     const title=el('div','','book-title');
     title.append(el('h2','Vessel Operational Statement'),btn('Conferir pendências',status),btn('Voltar ao terno',leave));
     const form=el('form','','book-form'),saved=el('span');
     function editable(name,fields){
       const box=el('section','','book-card');box.append(el('h4',name));
       for(const [k,text,type='text'] of fields){
-        const input=el('input');input.type=type;input.name=k;
-        input.value=ship.predicted?.[k]??ship.vos?.[k]??ship[k]??'';
+        const input=k==='berth'?window.vosBerth.input(ship.berth):el('input');input.type=type;input.name=k;
+        if(k!=='berth')input.value=ship.predicted?.[k]??ship.vos?.[k]??ship[k]??'';
         if(type==='number'){input.step=1;input.min=0;input.max=9999999;}
-        else input.maxLength=100;
+        else if(k!=='berth')input.maxLength=100;
         if(k==='name')input.required=true;
         const label=field(text,input),own=ship.vos?.auto?.[k];
-        if(own&&input.value&&own.value===input.value){
+        if(own&&input.value&&own.value===(k==='berth'?window.vosBerth.code(input.value):input.value)){
           const tag=el('small',own.source==='N4'?'N4':'PRATICAGEM','book-auto'+(type==='datetime-local'?' on-date':''));
           input.title='Preenchido automaticamente ('+own.source+'). Edite para fixar o seu valor.';
           input.addEventListener('input',()=>tag.remove(),{once:true});
@@ -539,7 +526,7 @@
       charts.replaceChildren(hatches,group,data.gauges(s));
       if(tot.skipped)charts.append(el('small',tot.skipped+' hora(s) sem equipamento ou com dados inválidos.'));
     };
-    const inputs=Object.fromEntries([...form.querySelectorAll('input')].map(n=>[n.name,n]));
+    const inputs=Object.fromEntries([...form.querySelectorAll('input,select')].map(n=>[n.name,n]));
     form.append(action);
     let dirty=false;
     form.oninput=()=>{dirty=true;saved.textContent='Alterações ainda não salvas';};
@@ -548,7 +535,8 @@
       for(const [k,n] of Object.entries(inputs)){
         const v=n.value.trim();
         if(n.type==='number'){if(v)patch.predicted[k]=+v;}
-        else if(['name','berth','loa','side'].includes(k))patch[k]=v;
+        else if(k==='berth'){patch.berth=window.vosBerth.code(v);if(patch.berth!==window.vosBerth.code(current.berth))patch.vos=window.vosBerth.typed(patch.vos,patch.berth);}
+        else if(['name','loa','side'].includes(k))patch[k]=v;
         else patch.vos[k]=v;
       }
       if(!patch.name||patch.vos.C14&&patch.vos.C15&&patch.vos.C15<patch.vos.C14)return null;
@@ -568,7 +556,8 @@
       for(const [k,n] of Object.entries(inputs)){
         const v=n.value.trim();
         if(n.type==='number'){if(v)patch.predicted[k]=+v;}
-        else if(['name','berth','loa','side'].includes(k))patch[k]=v;
+        else if(k==='berth'){patch.berth=window.vosBerth.code(v);if(patch.berth!==window.vosBerth.code(current.berth))patch.vos=window.vosBerth.typed(patch.vos,patch.berth);}
+        else if(['name','loa','side'].includes(k))patch[k]=v;
         else patch.vos[k]=v;
       }
       if(!patch.name||patch.vos.C14&&patch.vos.C15&&patch.vos.C15<patch.vos.C14){

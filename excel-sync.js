@@ -45,6 +45,19 @@
     model.signature=JSON.stringify([Object.entries(model.values).sort(([a],[b])=>a.localeCompare(b)),model.notes]);
     return model;
   }
+  // Quantos campos do site ainda não estão na planilha. Só para exibir: quem decide
+  // o que é gravado continua sendo merge().
+  function pending(model,link){
+    if(link.signature===model.signature)return 0;
+    const saved=link.signature?Object.fromEntries(JSON.parse(link.signature)[0]):null,known=saved||link.prior;
+    const plain=v=>norm(v).replaceAll(' ','');
+    return [...new Set([...Object.keys(model.values),...Object.keys(saved||{}),...(link.localKeys||[])])].filter(id=>{
+      const want=model.values[id]??null,old=known[id]??null,ref=id.split('!')[1];
+      if(want===null&&(ref==='D19'||col(ref)==='G'&&block(ref)>=0))return false;
+      return !same(old,want)&&!(typeof old==='string'&&typeof want==='string'&&
+        (same(old.trim(),want.trim())||(col(ref)==='H'||/^C[46]$/.test(ref))&&plain(old)===plain(want)));
+    }).length;
+  }
   function describe(link,tab,ref){
     if(tab.name==='OPERATIONAL BREAKDOWN')return 'Resumo · '+ref;
     const gang=tab.name[0]+'º terno';
@@ -162,5 +175,5 @@
     }
     if(!await compare(handle,output))throw Error('Gravação não confirmada. Verifique o arquivo e a cópia de segurança.');
   }
-  window.vosSync={begin,snapshot,prepare,build,write,validate,merge};
+  window.vosSync={begin,snapshot,pending,prepare,build,write,validate,merge};
 })();

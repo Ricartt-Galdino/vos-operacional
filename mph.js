@@ -119,14 +119,14 @@
         svg.append(path);
       }
       if(progress){
-        for(let i=0;i<100;i++)arc(i<Math.round(ratio*100)?'#1d7a4e':'#e3e8ed',i,i+.74);
+        for(let i=0;i<100;i++)arc(i<Math.round(ratio*100)?'var(--green)':'var(--surface-4)',i,i+.74);
       }else{
-        limits.forEach((v,i)=>arc(['#b8362c','#d48a1a','#6aa36b','#1d7a4e'][i],(limits[i-1]||0)*100/max,v*100/max-.45));
+        limits.forEach((v,i)=>arc(['var(--red)','var(--amber)','color-mix(in srgb,var(--green) 55%,var(--surface))','var(--green)'][i],(limits[i-1]||0)*100/max,v*100/max-.45));
         if(known){
           const needle=document.createElementNS(svg.namespaceURI,'path');
           needle.setAttribute('d','M 5 96 L 40 91 L 40 99 Z');
           needle.setAttribute('transform','rotate('+ratio*180+' 100 96)');
-          needle.setAttribute('fill','#17222e');svg.append(needle);
+          needle.setAttribute('fill','var(--text)');svg.append(needle);
         }
       }
       const number=el('b',known?fmt.format(value)+(progress?'%':''):'—');
@@ -285,11 +285,14 @@
     const sig=JSON.stringify([current.key,current.target,points.map(p=>[p.time,p.row.equipment,p.moves,p.minutes,p.reason,p.row.minutes])]);
     if(signature===sig)return;
     signature=sig;
+    const sameHour=hourChip.textContent===A.label(selected);
     hourChip.textContent=A.label(selected);
+    const shown=status.querySelector('.mph-value')?.textContent;
     status.replaceChildren();
     status.hidden=legend.hidden=useful.hidden=!!current.reason;
     if(!current.reason){
       status.append(el('span',fmt.format(current.value),'mph-value'),document.createTextNode(' MPH'));
+      if(sameHour&&shown&&shown!==status.firstChild.textContent)window.vosUi?.pulse(status.firstChild);
       status.title=fmt.format(current.moves)+' movimentos em '+current.minutes+' min úteis';
       legend.textContent='meta '+current.target;
       legend.title='Linha tracejada no gráfico';
@@ -322,13 +325,13 @@
     const y=v=>Math.round(42-33*v/peak);
     function line(x1,y1,x2,y2,goal){
       const n=document.createElementNS('http://www.w3.org/2000/svg','line');
-      for(const [key,value] of Object.entries({x1,y1,x2,y2,stroke:goal?'#98a3ae':'#1d5a87','stroke-width':goal?1.3:2,'vector-effect':'non-scaling-stroke'}))n.setAttribute(key,value);
+      for(const [key,value] of Object.entries({x1,y1,x2,y2,stroke:goal?'var(--text-4)':'var(--blue)','stroke-width':goal?1.3:2,'vector-effect':'non-scaling-stroke'}))n.setAttribute(key,value);
       if(goal)n.setAttribute('stroke-dasharray','4 3');
       return n;
     }
     points.forEach((p,i)=>{
       const prev=points[i-1],next=points[i+1];
-      const point=btn('',()=>window.vosRecords.switchHour(p.date,p.shift,p.hour),'mph-point');
+      const point=btn('',()=>window.vosRecords.switchHour(p.date,p.shift,p.hour),'mph-point'+(p.value==null||!p.target?'':p.value+1e-9>=p.target?' is-above':' is-below'));
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 100 48');svg.setAttribute('preserveAspectRatio','none');
       if(p.target)svg.append(line(0,y(p.target),100,y(p.target),true));
@@ -349,7 +352,28 @@
       chart.append(point);
     });
     const active=chart.querySelector('[aria-current]');
-    chart.scrollLeft=active?active.offsetLeft-(chart.clientWidth-active.offsetWidth)/2:chart.scrollWidth;
+    if(active)active.prepend(el('em','','mph-mark'));
+    // No mesmo quadro, depois do layout: a página não é medida duas vezes por clique.
+    (window.requestAnimationFrame||(fn=>fn()))(()=>follow(active));
+  }
+  // A marca da hora desliza até o ponto novo. O gráfico mantém a rolagem e só anda, e
+  // devagar, se a hora escolhida estiver fora da vista.
+  let markAt=null,slide=null;
+  function follow(active){
+    const go=(left,behavior)=>chart.scrollTo?chart.scrollTo({left,behavior}):chart.scrollLeft=left;
+    if(!active){markAt=null;go(chart.scrollWidth,'instant');return;}
+    if(!active.isConnected)return;
+    const width=active.offsetWidth,at=active.offsetLeft,edge=width*1.5;
+    if(!width)return;
+    const left=slide?.move?.effect?.getComputedTiming().progress;
+    const from=markAt==null?0:markAt+(left==null?0:slide.from*(1-left))-at;
+    if(markAt==null)go(at-(chart.clientWidth-width)/2,'instant');
+    else if(at-edge<chart.scrollLeft)go(Math.max(0,at-edge),'smooth');
+    else if(at+width+edge>chart.scrollLeft+chart.clientWidth)go(at+width+edge-chart.clientWidth,'smooth');
+    markAt=at;slide=null;
+    const mark=active.querySelector('.mph-mark');
+    if(Math.abs(from)>=1&&mark?.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      slide={from,move:mark.animate([{transform:'translateX('+from+'px)'},{transform:'none'}],{duration:190,easing:'cubic-bezier(.3,.75,.25,1)'})};
   }
   window.vosMph={render,calculate,panel,gross,remaining,justification,edit,showGoals};
   // Ctrl+M abre (ou fecha) as metas do navio selecionado.

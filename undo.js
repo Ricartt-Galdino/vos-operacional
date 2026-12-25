@@ -31,17 +31,19 @@
   }
   function apply(step){
     const back=new Map();
+    if(step.side)back.side=[step.side[1],step.side[0]];
     restoring=true;
     try{
       for(const [k,v] of step){
         back.set(k,localStorage.getItem(k));
         v==null?removeItem.call(localStorage,k):setItem.call(localStorage,k,v);
       }
+      const place=step.side?.[0]();
       const get=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')||{};}catch{return {};}};
       window.vosExcel.applyImport(get(keys.values),get(keys.bases),get(keys.timeline));
       window.vosRecords.applyImport(get(keys.texts));
       window.vosAnalysis.reloadSettings();
-      const s=window.getVosSchedule?.();
+      const s=place||window.getVosSchedule?.();
       if(s)window.vosRecords.switchHour(s.date,s.shift,s.hour);
       for(const name of ['vos-records-synced','vos-rates-updated','vos-equipment-updated'])window.dispatchEvent(new Event(name));
     }finally{setTimeout(()=>{restoring=false;},0);}
@@ -60,6 +62,8 @@
     return true;
   }
   const undo=()=>run(done,undone,'desfazer'),redo=()=>run(undone,done,'refazer');
+  // Passo com dados fora das chaves acompanhadas (ex.: mudar a data de um período).
+  function pair(undoSide,redoSide){close();const step=done.at(-1);if(step)step.side=[undoSide,redoSide];}
   // Texto em edição fora da grade (frases, formulários, diálogos) usa o desfazer do navegador.
   function native(target){
     if(document.querySelector('dialog[open]'))return true;
@@ -77,7 +81,7 @@
   // Gravações da abertura da página não são passos do usuário.
   const arm=()=>setTimeout(()=>{ready=true;},1500);
   document.readyState==='complete'?arm():window.addEventListener('load',arm,{once:true});
-  window.vosUndo={undo,redo,flush:close,size:()=>({undo:done.length+(pending?1:0),redo:undone.length})};
+  window.vosUndo={undo,redo,pair,flush:close,size:()=>({undo:done.length+(pending?1:0),redo:undone.length})};
 })();
 // Fechar a aba com edição pela metade (Resumo do navio, FIRST/LAST sem Aplicar): o navegador pergunta.
 window.addEventListener('beforeunload',e=>{

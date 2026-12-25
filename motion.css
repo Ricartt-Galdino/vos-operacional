@@ -1,7 +1,6 @@
 /* VOS · Suavidade
    Transições curtas (até 180 ms) para mudanças de estado, entrada suave das telas e
    menos trabalho de layout em listas longas. Carregado por último. */
-:root{--ease:cubic-bezier(.2,.7,.2,1);--quick:120ms;--soft:180ms}
 
 /* Toque responde na hora (sem o atraso de toque duplo) */
 button,select,input,textarea,summary,a,[role=button]{touch-action:manipulation}
@@ -14,7 +13,7 @@ button,.nav-item,summary,select,input,textarea,
 }
 button:not(:disabled):active,.nav-item:active{transform:translateY(1px)}
 
-/* Planilha: a linha ativa e o destaque de coluna acompanham o clique sem "salto" */
+/* Planilha: o destaque de coluna acompanha o clique sem "salto" (a linha ativa desliza em interface.css) */
 .vos-sheet .sheet-value,.vos-sheet [data-field]{
   transition:background-color var(--quick) var(--ease),box-shadow var(--quick) var(--ease),color var(--quick) var(--ease)
 }
@@ -47,10 +46,6 @@ main{transition:margin-left var(--soft) var(--ease)}
   *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}
 }
 
-/* Grade da escala: a linha ativa cresce e a anterior encolhe com transição,
-   sem empurrar as linhas de baixo de uma vez. */
-.excel-blocks.vos-sheet,.vos-sheet #phrase-hours{transition:grid-template-rows 170ms var(--ease)}
-.vos-sheet .excel-cells[data-block]{will-change:transform}
 .vos-sheet #phrase-hours button{transition:background-color var(--quick) var(--ease),color var(--quick) var(--ease),box-shadow var(--quick) var(--ease)}
 
 /* Layout estável (motion.js): a faixa de status do Excel continua no layout mesmo

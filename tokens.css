@@ -1,0 +1,82 @@
+/* ==========================================================================
+   VOS · Design tokens
+   Fonte única de cor, tipografia, forma e movimento. Carregado primeiro.
+   Tema claro = :root · tema escuro = html[data-theme=dark] (ui.js escolhe).
+
+   Regra de cor: neutros para estrutura, azul para ação e seleção.
+   Verde, amarelo e vermelho só para estado operacional (ok, atenção, erro).
+   Os ternos usam matizes fora do semáforo para não serem lidos como estado.
+   ========================================================================== */
+:root{
+  color-scheme:light;
+  /* Superfícies, do fundo para a frente */
+  --bg:#f3f5f7;--surface:#fff;--surface-2:#f7f9fa;--surface-3:#eef1f4;--surface-4:#dfe4e9;--field:#fff;
+  --head:#f7f9fa;--head-on:#eef1f4;
+  --strong:#1f2833;--strong-2:#2c3744;--on-strong:#f1f5f9;
+  /* Texto */
+  --text:#17202b;--text-2:#435061;--text-3:#5d6a79;--text-4:#65717f;
+  /* Linhas */
+  --line:#e3e8ed;--line-2:#d3dae1;--line-3:#aab5c0;
+  /* Ação */
+  --blue:#2563eb;--blue-solid:#2563eb;--blue-hover:#1d4fc4;--blue-text:#1d4fb8;--blue-soft:#eaf1fe;--blue-line:#bfd3f8;
+  /* Estado operacional */
+  --green:#16a34a;--green-solid:#15803d;--green-text:#166534;--green-soft:#e9f7ee;--green-line:#bde5cb;
+  --amber:#d98a0b;--amber-solid:#b45309;--amber-text:#874a00;--amber-soft:#fdf4e1;--amber-line:#f0d69e;
+  --red:#dc2626;--red-solid:#c42b2b;--red-text:#a61e1e;--red-soft:#fdedec;--red-line:#f3c3c0;
+  --violet:#7c5cdb;--violet-solid:#6d4fc2;--violet-text:#5b3fae;--violet-soft:#f1edfc;--violet-line:#d6cbf5;
+  /* Ternos */
+  --terno-1:#2563eb;--terno-2:#0b7a83;--terno-3:#7c5cdb;--terno-4:#c2448f;--terno-5:#64748b;
+  --terno-1-soft:#eaf1fe;--terno-2-soft:#e3f4f5;--terno-3-soft:#f1edfc;--terno-4-soft:#fbeaf4;--terno-5-soft:#eceff3;
+  /* Cromo: barra superior e menu */
+  --chrome:#161d27;--chrome-2:#1f2833;--chrome-3:#2a3543;--chrome-line:#2a3441;
+  --chrome-text:#b4c0cd;--chrome-strong:#f1f5f9;--chrome-muted:#8794a3;
+  /* Células da planilha */
+  --cell:#fff;--cell-alt:#fafbfc;--cell-key:#f3f6f9;--cell-calc:#e9edf2;--cell-hover:#eaf1fe;--cell-active:#eaf1fe;--faixa:#f0f5fd;--faixa-mix:multiply;--cell-sum:#eef1f4;
+  /* Foco, seleção e véu */
+  --focus-ring:#2563eb;--selection:rgba(37,99,235,.2);--veil:rgba(15,23,32,.42);
+  /* Elevação: só o que flutua tem sombra */
+  --shadow-1:0 1px 2px rgba(15,23,32,.05);
+  --shadow-2:0 4px 12px -2px rgba(15,23,32,.12),0 0 0 1px var(--line-2);
+  --shadow-3:0 24px 48px -12px rgba(15,23,32,.3),0 0 0 1px var(--line-2);
+
+  /* Tipografia. Inter ou Geist quando instaladas; Segoe UI Variable no Windows.
+     --f-plate (DIN) fica só em placas: equipamento, terno, berço e logotipo. */
+  --f-ui:"Inter Variable",Inter,Geist,"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --f-titulo:"Inter Variable",Inter,Geist,"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --f-plate:Bahnschrift,"DIN Alternate","Barlow","Roboto Condensed","Segoe UI",sans-serif;
+  --t-1:11px;--t-2:12px;--t-3:13px;--t-4:14px;--t-5:16px;--t-6:20px;--t-7:24px;
+
+  /* Espaço e forma */
+  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:20px;--s-6:24px;
+  --r-1:4px;--r-2:6px;--r-3:8px;--r-4:10px;
+  --control:32px;
+
+  /* Movimento: micro 120 · comum 180 · painel 240 */
+  --ease:cubic-bezier(.2,.7,.2,1);--quick:120ms;--soft:180ms;--panel:240ms;
+}
+@media screen{
+html[data-theme=dark]{
+  color-scheme:dark;
+  /* Escada de superfícies: menu < fundo < células < painel < cabeçalho < cabeçalho ativo.
+     Cada degrau é visível sem precisar de sombra ou borda forte. */
+  --bg:#121922;--surface:#1b2531;--surface-2:#212d3b;--surface-3:#2a3847;--surface-4:#374859;--field:#0f161f;
+  --head:#243241;--head-on:#2e4055;
+  --strong:#2a3847;--strong-2:#374859;--on-strong:#edf2f7;
+  --text:#edf2f7;--text-2:#c4cfda;--text-3:#a5b2c0;--text-4:#9ba8b6;
+  --line:#2b3948;--line-2:#3a4b5d;--line-3:#5a6d81;
+  --blue:#4a8dfa;--blue-solid:#2563eb;--blue-hover:#3574f0;--blue-text:#8bbcff;--blue-soft:#193052;--blue-line:#31598f;
+  --green:#2cc36b;--green-solid:#15803d;--green-text:#6cdb98;--green-soft:#143226;--green-line:#28654a;
+  --amber:#f0a12b;--amber-solid:#b45309;--amber-text:#f6c063;--amber-soft:#382a12;--amber-line:#72561d;
+  --red:#ee5a56;--red-solid:#c93434;--red-text:#ff9f99;--red-soft:#3c1f23;--red-line:#7d383a;
+  --violet:#a78bfa;--violet-solid:#7352d6;--violet-text:#c6b3ff;--violet-soft:#2a2444;--violet-line:#54468a;
+  --terno-1:#5594ff;--terno-2:#2fb5bf;--terno-3:#a78bfa;--terno-4:#e27cba;--terno-5:#94a3b8;
+  --terno-1-soft:#193052;--terno-2-soft:#14363c;--terno-3-soft:#2a2444;--terno-4-soft:#3d2435;--terno-5-soft:#2a3541;
+  --chrome:#0b1118;--chrome-2:#17202b;--chrome-3:#202d3c;--chrome-line:#1f2a36;
+  --chrome-text:#b5c1cd;--chrome-strong:#edf2f7;--chrome-muted:#8e9baa;
+  --cell:#161f2a;--cell-alt:#192330;--cell-key:#1f2b39;--cell-calc:#273545;--cell-hover:#213a5d;--cell-active:#1d3a63;--faixa:#08172c;--faixa-mix:screen;--cell-sum:#2a394a;
+  --focus-ring:#6aa5ff;--selection:rgba(85,148,255,.32);--veil:rgba(6,10,16,.7);
+  --shadow-1:none;
+  --shadow-2:0 8px 20px -4px rgba(1,4,9,.6),0 0 0 1px var(--line-2);
+  --shadow-3:0 28px 60px -12px rgba(1,4,9,.85),0 0 0 1px var(--line-2);
+}
+}

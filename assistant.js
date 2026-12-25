@@ -350,7 +350,8 @@
       trail.append(chip);
     });
     trail.append(el('small','Até '+end));
-    trail.scrollLeft=trail.scrollWidth;
+    // No próximo quadro, junto com o layout que já vai acontecer.
+    (window.requestAnimationFrame||(fn=>fn()))(()=>{trail.scrollLeft=trail.scrollWidth;});
   }
   function refresh(){
     const s=ship();if(!s||document.querySelector('.phrase-panel').hidden)return;
@@ -414,7 +415,11 @@
   }
   let timer;
   // Digitação espera 140 ms; troca de hora atualiza logo após a tela pintar.
-  function schedule(delay=140){clearTimeout(timer);timer=setTimeout(refresh,delay);}
+  let quietUntil=0;
+  function schedule(delay=140){clearTimeout(timer);timer=setTimeout(refresh,Math.max(delay,quietUntil-performance.now()));}
+  // Troca de período ou terno: atualiza junto com a grade, antes de ela se mover, e
+  // deixa a próxima atualização para depois do movimento (periods.js).
+  function settle(ms){clearTimeout(timer);refresh();quietUntil=performance.now()+ms;schedule(ms);}
   for(const event of ['vos-progress-updated','vos-analysis-settings','vos-launch-updated','vos-records-synced','vos-rates-updated'])window.addEventListener(event,()=>schedule());
   window.addEventListener('vos-view',e=>{if(e.detail==='phrases')schedule();else clearTimeout(timer);});
   let lastCrew='';
@@ -582,5 +587,5 @@
   extras.onkeydown=e=>{if(e.key==='Escape'){extras.open=false;extras.firstChild.focus();e.stopPropagation();}};
   commands.append(btn('Registrar intervalo',()=>stopDialog(),'pa-primary'),
     next,extras);
-  window.vosAssistant={nextPending,gapDefault,gapMinutes,saveGapMinutes,movementGaps,stopDialog,guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,name,notify};
+  window.vosAssistant={nextPending,gapDefault,gapMinutes,saveGapMinutes,movementGaps,stopDialog,guide,intervals,intervalPlan,split,commit,snapshot,period,ship,el,btn,label,show,body,status,actions,dialog,error,refresh,settle,name,notify};
 })();

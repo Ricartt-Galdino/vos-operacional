@@ -37,6 +37,64 @@
   const keyName=r=>gang(r.gang)+' · '+engine.dateLabel(r.time)+' · '+engine.label(r.time);
   const timeCodes='HCT HLT CMO HSC CBR WCH WCY WCB SFT WTH JDL UNS WR OTH'.split(' ');
   const hourLabels=()=>Array.from({length:6},(_,hour)=>[hour,engine.label(engine.stamp({...schedule(),hour}))]);
+  const icons={
+    audit:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
+    error:'<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2zM12 8v5M12 16.2v.1"/>',
+    warn:'<path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/>',
+    ok:'<circle cx="12" cy="12" r="9"/><path d="m8.2 12.2 2.6 2.6 5-5.2"/>',
+    list:'<path d="M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1"/>',
+    hatch:'<path d="M3 9h18v10H3zM3 9l3-4h12l3 4M9 9v10M15 9v10"/>',
+    place:'<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/>',
+    box:'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    trace:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5V14a4 4 0 0 0 4 4h5.5"/>'
+  };
+  const icon=name=>{
+    const el=tag('span','av-icon');el.setAttribute('aria-hidden','true');
+    el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';
+    return el;
+  };
+  const plural=(n,um,varios)=>n+' '+(n===1?um:varios);
+  // Só apresentação: a regra, o nível e a mensagem continuam vindo da análise.
+  // [título, orientação]; sem orientação, a própria mensagem explica o que fazer.
+  const guides={
+    'missing-time':i=>[i.code+' sem tempo preenchido','Informe o tempo correspondente à paralisação.'],
+    'missing-phrase':i=>[i.code+' sem frase'],'invalid':i=>[i.code+' com valor inválido','Corrija o valor lançado na hora.'],
+    'duration':i=>[i.code+' acima de 60 minutos'],'zero':i=>[i.code+' com tempo zerado'],'manual':i=>[i.code+' ajustado manualmente'],
+    'quantity':i=>['Quantidade divergente em '+i.field],'interval':i=>['Intervalos de '+i.code+' não fecham'],'detail':i=>[i.code+' sem detalhe do motivo'],
+    'unfinished':i=>['Frase incompleta em '+i.code],'duplicate':i=>['Frase repetida em '+i.code],
+    'not-requested':['Lançamento em período não requisitado'],'driver':['Operador não informado','Falta informar o operador (DRIVER).'],
+    'saved':['Cálculo salvo com outro equipamento'],'equipment':['Lançamento sem guindaste'],'sum':['Paralisações passam de 60 minutos'],
+    'idle-crane':['Guindaste sem movimento'],'stopped':['Movimentos em hora parada'],'future':['Lançamento em horário futuro'],
+    'outside':['Fora do período do terno'],'casaria':['Passagem de casaria com MHC'],'code':['Sigla não cadastrada'],
+    'hatch-info':['Tampa sem ação, quantidade ou bay'],'route':['Translado sem origem ou destino'],'same-bay':['Translado para a mesma bay'],
+    'heavy':['Excesso incompleto'],'heavy-total':['Excesso maior que os movimentos'],
+    'gear':['Gearbox sem ação ou quantidade'],'gear-size':['GBM sem tamanho definido','Informe 20 ou 40 pés para fechar o saldo de gearboxes em terra.'],
+    'gear-bay':['Gearbox sem bay','Informe a bay de onde a gearbox desceu.'],'gear-missing':['Gearbox incompleta'],'gear-stock':['Saldo de gearbox insuficiente'],'gear-end':['Gearbox ainda em terra'],
+    'dds':['Passagem de serviço sem DDS','Inclua o DDS na frase de passagem de serviço.'],'unlash':['Despeação sem bay','Informe a bay da despeação.'],
+    'yard':['WCH incompleto'],'yard-load':['Carga menor que o previsto no WCH'],'overlap':['Intervalos sobrepostos'],
+    'n4-crane':['Equipamento diferente do N4'],'n4-count':['Quantidade diferente do N4'],'n4-hold':['Porão sem abertura registrada'],'n4-wrong-crane':['N4 no guindaste errado'],
+    'bay-map':['Bay fora da lista do navio'],'bay-share':['Bay com mais de um guindaste'],'productivity':['Produção acima da referência'],
+    'shortage':i=>['Divergência de tampas'+(/^Bay \d+/.test(i.message)?' · '+i.message.match(/^Bay \d+/)[0]:'')],'open-end':['Tampa aberta no encerramento'],
+    'crane-share':['Equipamento duplicado'],'continuity':['Sequência de translados inconsistente'],'missing-move':['Possível translado sem registro'],
+    'weather':['Clima em parte dos ternos'],'shared-line':['Ocorrência repetida entre ternos'],'before-first':['Registro antes do primeiro contêiner'],
+    'missing-hsc':['Sem passagem de serviço'],'repeat-hsc':['Passagem de serviço repetida'],'hsc-position':['Passagem de serviço na hora errada'],'hsc-no-move':['Passagem de serviço sem movimento'],
+    'work-empty':['Hora ativa sem registro'],'gap':['Hora vazia entre registros'],'repeat':['Hora idêntica à anterior'],'drop':['Queda de produção sem ocorrência']
+  };
+  function guide(issue){
+    const g=guides[issue.rule],[title,text]=typeof g==='function'?g(issue):g||[issue.message];
+    return {title,text:text||(title===issue.message?'':issue.message)};
+  }
+  // Bays da hora até onde se sabe. A seta só aparece quando há ordem conhecida:
+  // horários do N4 ou, sem eles, os translados lançados. O resto vem das frases.
+  function baysOf(r){
+    const bay=engine.bayFor(r.id),known=new Set();
+    for(const e of r.n4.filter(e=>e.bay&&e.eq===r.equipment).sort((a,b)=>a.t-b.t))known.add(bay(e.bay));
+    if(!known.size)for(const {from,to} of r.routes){known.add(from);known.add(to);}
+    const rest=[...new Set([...r.places,...r.routes.flatMap(m=>[m.from,m.to])])].filter(b=>!known.has(b)).sort((a,b)=>a-b);
+    const all=[...known,...rest];
+    const write=n=>all.slice(0,n).map((b,i)=>(!i?'':i<known.size?' → ':' · ')+b).join('');
+    return {full:write(all.length),short:write(3)+(all.length>3?' +'+(all.length-3):'')};
+  }
   let selectedId='',final=false,filter='all',gangFilter=0,debounce,returning=null;
   const shipById=id=>engine.fleet().find(s=>s.id===id);
   const dialog=tag('dialog','av-dialog');dialog.id='av-dialog';dialog.setAttribute('aria-labelledby','av-dialog-title');document.body.append(dialog);
@@ -228,21 +286,33 @@
   }
   function renderOverview(model,final){
     const {overview,options}=model;
-    const box=tag('section','av-card av-ops'),grid=tag('div','av-ops-grid');
-    box.append(heading('Posição e saldos','Todos os ternos até o fim da escala selecionada, incluindo os registros anteriores.'),grid);
-    function section(name){const item=tag('div','av-sub');item.append(tag('h4','',name));grid.append(item);return item;}
-    const hatch=section('Tampas por bay');
-    const open=overview.hatch.bays.filter(b=>b.open);
-    if(!open.length)hatch.append(tag('small','',overview.hatch.unknown||overview.hatch.shortages.length?'Saldo a conferir':'Nenhuma abertura pendente nos registros'));
-    for(const b of open)hatch.append(split(tag('strong','','Bay '+b.bay+' · '+b.open),tag('small','',b.since?'Desde '+engine.dateLabel(b.since).slice(0,5)+' · '+engine.label(b.since):'Saldo inicial')));
+    const box=tag('section','av-ops'),grid=tag('div','av-ops-grid');
+    box.append(heading('Posição e saldos operacionais','Todos os ternos até o fim da escala selecionada, incluindo os registros anteriores.'),grid);
+    function section(name,symbol,value=''){
+      const item=tag('div','av-sub'),head=tag('h4');head.append(icon(symbol),tag('span','',name));
+      if(value!=='')head.append(tag('b','',String(value)));
+      item.append(head);grid.append(item);return item;
+    }
+    const unsure=overview.hatch.unknown||overview.hatch.shortages.length;
+    const open=overview.hatch.bays.filter(b=>b.open),total=open.reduce((n,b)=>n+b.open,0),most=Math.max(1,...open.map(b=>b.open));
+    const hatch=section('Tampas por bay','hatch',unsure?'Conferir':total+' em aberto');
+    if(!open.length)hatch.append(tag('small','',unsure?'Saldo a conferir':'Nenhuma abertura pendente nos registros'));
+    for(const b of open){
+      const bar=tag('i');bar.style.setProperty('--part',b.open/most*100+'%');
+      const line=split(tag('strong','','Bay '+b.bay),tag('small','',b.since?'Desde '+engine.dateLabel(b.since).slice(0,5)+' · '+engine.label(b.since):'Saldo inicial'),tag('b','',String(b.open)));
+      line.classList.add('av-bay');line.append(bar);hatch.append(line);
+    }
     if(overview.shared.length)hatch.append(tag('small','','Mais de um terno nas bays '+overview.shared.join(', ')));
-    const locations=section('Última bay conhecida');
+    const locations=section('Última posição','place');
     if(!Object.keys(overview.places).length)locations.append(tag('small','','Sem posição identificada'));
-    for(const [name,pos] of Object.entries(overview.places))
-      locations.append(split(tag('strong','',eq(name)+' · bay '+pos.bay),tag('small','',pos.record?pos.record.gang+'° · '+engine.label(pos.record.time):'Inicial')));
-    const gear=section('Gearboxes em terra');
+    for(const [name,pos] of Object.entries(overview.places)){
+      const line=split(tag('span','',eq(name)),tag('strong','','Bay '+pos.bay),tag('small','',pos.record?gang(pos.record.gang)+' · '+engine.label(pos.record.time):'Posição inicial'));
+      line.classList.add('av-place');locations.append(line);
+    }
+    const gear=section('Gearboxes em terra','box');
     for(const [size,g] of Object.entries(overview.gear)){
-      gear.append(split(tag('strong','',size+' pés · '+g.balance),tag('small','',g.down+' desceram · '+g.up+' embarcaram')));
+      const line=split(tag('span','',size+' pés'),tag('strong','',String(g.balance)),tag('small','',plural(g.down,'desceu','desceram')+' · '+plural(g.up,'embarcou','embarcaram')));
+      line.classList.add('av-place');gear.append(line);
     }
     if(overview.missingBoxes)gear.append(tag('small','','Boxes faltantes citadas no histórico · '+overview.missingBoxes));
     const efficiency=tag('details','av-more');
@@ -260,18 +330,50 @@
     box.append(efficiency);return box;
   }
 
-  function render(ship,model){
+  function render(ship,model,slots){
     const {issues,pending,current,overview,options}=model;
     const end=engine.stamp({...schedule(),hour:5});
     page.replaceChildren();
-    const title=tag('div','av-title');
-    title.append(tag('div','av-kicker','CONFERÊNCIA'),tag('h1','',ship.name),
-      tag('small','',[ship.berth?'Berço '+ship.berth:'',engine.dateLabel(end-5*3600000),'Escala '+hourLabels()[0][1].slice(0,2)+'–'+hourLabels()[5][1].slice(-2)].filter(Boolean).join(' · ')));
+    const warnings=pending.filter(i=>i.level==='warn').length,errors=pending.length-warnings;
+    const hero=tag('div','av-hero'),title=tag('div','av-title');
+    title.append(tag('div','av-kicker','Auditoria operacional'),tag('h1','',ship.name),
+      tag('small','',[ship.berth?'Berço '+window.vosBerth.label(ship.berth):'',engine.dateLabel(end-5*3600000),'Escala '+hourLabels()[0][1].slice(0,2)+'–'+hourLabels()[5][1].slice(-2)].filter(Boolean).join(' · ')));
     const actions=tag('div','av-actions');
     actions.append(button('Critérios','av-quiet',()=>settings(ship)),button(final?'Voltar à escala':'Conferência final','av-primary',()=>{
       final=!final;filter='all';gangFilter=0;refresh();
     }));
-    page.append(split(title,actions));
+    const hasData=model.records.some(r=>r.data&&(r.current||final));
+    const same=p=>engine.shiftKey(p)===engine.shiftKey(schedule());
+    const span=p=>[p.shift,(p.shift+6)%24].map(h=>String(h).padStart(2,'0')).join('–');
+    const goTo=p=>{filter='all';records.switchHour(p.date,p.shift,0);refresh();};
+    const others=slots.filter(p=>!same(p)&&p.errors+p.warnings),target=others.find(p=>p.errors)||others[0];
+    // Saldos vindos de outro período já estão na lista desta escala: não contam de novo.
+    const more=Math.max(0,slots.reduce((n,p)=>n+p.errors+p.warnings,0)-pending.length),elsewhere=more&&!final?' · '+plural(more,'pendência em outro período','pendências em outros períodos'):'';
+    const state=tag('div','av-state');state.dataset.tone=errors?'error':warnings?'warn':hasData?'ok':'empty';
+    const where=final?'no histórico do navio':'nesta escala';
+    state.append(icon(errors?'error':warnings?'warn':hasData?'ok':'list'),tag('span','',
+      pending.length?[errors&&plural(errors,'inconsistência para corrigir','inconsistências para corrigir'),warnings&&plural(warnings,'atenção para conferir','atenções para conferir')].filter(Boolean).join(' e ')+' '+where+elsewhere:
+      (hasData?'Tudo conferido '+where:'Ainda sem lançamentos '+where)+elsewhere));
+    if(!pending.length&&target&&!final)state.append(button('Ver '+span(target)+' de '+engine.dateLabel(target.time).slice(0,5)+' →','av-next',()=>goTo(target)));
+    if(pending.length)state.append(button(errors?'Corrigir a primeira →':'Abrir a primeira →','av-next',()=>openRow(ship,pending[0].r,pending[0])));
+    hero.append(icon('audit'),title,actions,state);
+    page.append(hero);
+    // Todos os períodos do navio, para achar a pendência sem procurar escala por escala.
+    if(slots.length>1){
+      const strip=tag('nav','av-periods');strip.setAttribute('aria-label','Períodos do navio');
+      for(const p of slots){
+        const n=p.errors+p.warnings,tab=button('','av-period av-'+(p.errors?'error':n?'warn':'ok'),()=>goTo(p));
+        tab.append(tag('strong','',span(p)),tag('small','',engine.dateLabel(p.time).slice(0,5)));
+        if(n)tab.append(tag('b','',String(n)));else tab.append(icon('ok'));
+        tab.title=span(p)+' · '+engine.dateLabel(p.time)+' · '+(n?plural(n,'pendência','pendências'):'Sem pendências');
+        tab.setAttribute('aria-label',tab.title);
+        if(same(p))tab.setAttribute('aria-current','true');
+        strip.append(tab);
+      }
+      page.append(strip);
+      const now=strip.querySelector('[aria-current]');
+      if(now)strip.scrollLeft=now.offsetLeft-strip.offsetLeft-(strip.clientWidth-now.offsetWidth)/2;
+    }
     const message=tag('div','av-message');message.setAttribute('role','status');page.append(message);
     const saveReview=next=>{
       if(!engine.save(ship.id,next)){message.textContent='Não foi possível salvar a conferência.';return;}
@@ -310,13 +412,12 @@
       bar.append(progress);page.append(bar);
     }
     const stats=tag('div','av-stats'),matrix=tag('div','av-matrix');
-    const warnings=pending.filter(i=>i.level==='warn').length,errors=pending.length-warnings;
     let clear=0;
     const column=tag('div','av-grid');
     column.append(tag('span','av-column','Terno'));
     for(const [,name] of hourLabels())column.append(tag('span','av-column',name));
     matrix.append(column);
-    const tones=['','#2f64c8','#23874f','#a8650c','#6d4fc2','#157f8f'];
+    const tones=['','var(--terno-1)','var(--terno-2)','var(--terno-3)','var(--terno-4)','var(--terno-5)'];
     const used=new Set(current.filter(r=>r.data||r.work||window.vosStatement.requested(r,!!r.equipment,ship)).map(r=>r.gang));
     const eligible=current.filter(r=>used.has(r.gang));
     for(const g of (used.size?used:new Set([window.getGangPhraseContext()?.id===ship.id?window.getGangPhraseContext().gang:1]))){
@@ -330,26 +431,34 @@
         const level=linked.some(i=>i.level==='error')?'error':linked.length?'warn':r.data?'ok':'empty';
         if(level==='ok'&&used.has(g))clear++;
         const status=({error:'Corrigir',warn:'Conferir',ok:'Sem alerta',empty:'Vazio'})[level];
-        const cell=button('','av-cell av-'+level,()=>openRow(ship,r));
-        
+        const cell=button('','av-cell av-'+level,()=>openRow(ship,r,linked.find(i=>i.r===r)));
+        cell.dataset.row=r.key;
         cell.dataset.gang=g;cell.dataset.hour=r.hour;
-        cell.append(tag('span','',status),tag('small','',eq(r.equipment)));
-        cell.title=keyName(r)+' · '+eq(r.equipment)+' · '+(linked.map(i=>i.message).join(' / ')||status);
+        cell.append(tag('span','',status+(linked.length>1?' · '+linked.length:'')));
+        const bays=baysOf(r);
+        if(bays.full)cell.append(tag('small','','Bay '+bays.short));
+        cell.title=keyName(r)+' · '+eq(r.equipment)+(bays.full?' · Bay '+bays.full:'')+' · '+(linked.map(i=>i.message).join(' / ')||status);
         cell.setAttribute('aria-label',cell.title);
         line.append(cell);
       }
       matrix.append(line);
     }
-    for(const [name,value,tone] of [['Inconsistências',errors,'error'],['Atenções',warnings,'warn'],['Horas sem alerta na escala',clear+'/'+eligible.length,'ok'],['Tampas em aberto',overview.hatch.unknown||overview.hatch.shortages.length?'Conferir':overview.hatch.bays.reduce((n,b)=>n+b.open,0),'plain']]){
-      const card=tag('div','av-stat av-'+tone);card.append(tag('small','',name),tag('strong','',value));stats.append(card);
+    // Os três contadores de pendência também filtram a lista.
+    for(const [name,note,value,tone,to] of [['Inconsistências','Precisam de correção',errors,'error','error'],['Atenções','Pedem conferência',warnings,'warn','warn'],['Horas sem alerta','Na escala selecionada',clear+'/'+eligible.length,'ok',''],['Pendências','Total em aberto',pending.length,'plain','all']]){
+      const card=to?button('','av-stat av-'+tone,()=>{filter=to;gangFilter=0;selectGang.value='0';draw();panel.scrollIntoView?.({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}):tag('div','av-stat av-'+tone);
+      if(!value)card.classList.add('av-zero');
+      card.append(icon({error:'error',warn:'warn',ok:'ok',plain:'list'}[tone]),tag('strong','',String(value)),tag('span','',name),tag('small','',note));
+      stats.append(card);
     }
+    const legend=tag('div','av-legend');
+    for(const [tone,name] of [['error','Corrigir'],['warn','Conferir'],['ok','Sem alerta'],['empty','Vazio']])legend.append(tag('span','av-'+tone,name));
     const block=tag('section','av-card');
-    block.append(heading('Ternos da escala','Clique em uma hora para abrir o preenchimento.'),matrix);
+    block.append(split(heading('Mapa da escala','Selecione um horário para revisar o lançamento. As bays vêm do N4 e das frases.'),legend),matrix);
     page.append(stats,block);
     const panel=tag('section','av-card av-pending'),tabs=tag('div','av-tabs'),list=tag('div','av-list');
     const selectGang=select([['0','Todos os ternos'],...Array.from({length:5},(_,i)=>[i+1,gang(i+1)])],gangFilter);
     selectGang.setAttribute('aria-label','Filtrar terno');selectGang.onchange=()=>{gangFilter=+selectGang.value;draw();};
-    panel.append(split(heading('Conferência',final?'Histórico do navio até a escala selecionada':'Escala selecionada e saldos pendentes'),selectGang),tabs,list);page.append(panel);
+    panel.append(split(heading('Central de pendências',final?'Histórico do navio até a escala selecionada':'Escala selecionada e saldos pendentes'),selectGang),tabs,list);page.append(panel);
     // Correções de guindaste feitas no N4: mostra a última e permite desfazer.
     const n4Fixes=window.vosN4Fix?.fixes(ship.id)||[];
     if(n4Fixes.length){
@@ -369,80 +478,96 @@
         if(!visible.length)list.append(tag('div','av-empty',filter==='all'&&!gangFilter?model.records.some(r=>r.data&&(r.current||final))?'Nenhuma pendência encontrada nos registros.':'Sem registros nesta escala.':'Nenhum item neste filtro.'));
         // O mesmo aviso em várias horas (ex.: operador faltando) vira um cartão só,
         // com as horas como atalhos e uma ação para conferir todas de uma vez.
+        const keyOf=issue=>[issue.checked,issue.level,issue.rule,issue.message].join('|');
         const groups=new Map();
-        for(const issue of visible){const k=[issue.checked,issue.level,issue.rule,issue.message].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(issue);}
-        const drawn=new Set();
+        for(const issue of visible){const k=keyOf(issue);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(issue);}
+        const drawn=new Set();let last='';
         for(const issue of visible){
-          const same=groups.get([issue.checked,issue.level,issue.rule,issue.message].join('|'));
-          if(same.length>=3){
-            if(drawn.has(same))continue;drawn.add(same);
-            const line=tag('div','av-item av-group av-'+(issue.checked?'ok':issue.level));line.dataset.rule=issue.rule;
-            const copy=tag('div','av-copy'),info=tag('div','av-location');
-            info.append(tag('b','',issue.checked?'Conferido':issue.level==='error'?'Corrigir':'Conferir'),tag('span','',same.length+' horas'));
-            const hours=tag('div','av-hours');
-            for(const item of same){
-              const chip=button(item.r.gang+'° · '+engine.dateLabel(item.r.time).slice(0,5)+' '+engine.label(item.r.time),'av-hour',()=>openRow(ship,item.r,item));
-              chip.title=keyName(item.r)+' · '+eq(item.r.equipment);hours.append(chip);
-            }
-            copy.append(info,tag('div','',issue.message),hours);
-            const buttons=tag('div','av-actions');
-            if(issue.level==='warn')buttons.append(button(issue.checked?'Reabrir todas':'Conferir todas','av-dismiss',()=>{
-              const checked={...options.checked};
-              for(const item of same){if(issue.checked)delete checked[item.id];else checked[item.id]=true;}
-              saveReview({...options,checked});
-            }));
-            buttons.append(button(issue.level==='error'?'Corrigir a primeira →':'Abrir a primeira →','av-open',()=>openRow(ship,same[0].r,same[0])));
-            line.append(copy,buttons);list.append(line);continue;
+          const same=groups.get(keyOf(issue)),many=same.length>=3;
+          if(many){if(drawn.has(same))continue;drawn.add(same);}
+          const items=many?same:[issue],tone=issue.checked?'ok':issue.level;
+          if(id==='all'&&tone!==last){
+            last=tone;
+            list.append(tag('h4','av-group-title av-'+tone,tone==='error'?'Corrigir primeiro':'Conferir depois'));
           }
-          const r=issue.r,line=tag('div','av-item av-'+(issue.checked?'ok':issue.level));
-          line.dataset.rule=issue.rule;
-          const copy=tag('div','av-copy');
-          const info=tag('div','av-location');info.append(tag('b','',issue.checked?'Conferido':issue.level==='error'?'Corrigir':'Conferir'),
-            tag('span','',keyName(r)+' · '+eq(r.equipment)));
-          copy.append(info,tag('div','',issue.message));
-          if(issue.clues?.length||issue.hint){
-            // Onde procurar a abertura que falta: cada pista abre a hora indicada.
-            const where=tag('div','av-clues');where.append(tag('small','av-clues-title','Onde procurar'));
-            for(const clue of issue.clues||[]){
-              const chip=button('','av-clue',()=>openRow(ship,clue.r,issue));
-              chip.append(tag('b','',clue.r.gang+'° · '+engine.dateLabel(clue.r.time).slice(0,5)+' '+engine.label(clue.r.time)),tag('span','',clue.text));
-              chip.title=keyName(clue.r)+' · '+eq(clue.r.equipment);where.append(chip);
-            }
-            if(issue.hint)where.append(tag('small','av-clue-hint',issue.hint));
-            copy.append(where);
-          }
-          const buttons=tag('div','av-actions');
-          if(issue.level==='warn')buttons.append(button(issue.checked?'Reabrir':'Já conferido','av-dismiss',()=>{
-            const checked={...options.checked};
-            if(issue.checked)delete checked[issue.id];else checked[issue.id]=true;
-            saveReview({...options,checked});
-          }));
-          if(issue.fix&&window.vosN4Fix)buttons.append(button('Passar para '+issue.fix.label,'av-fix',()=>{
-            try{window.vosN4Fix.move(issue.fix);refresh();}catch(e){alert(e.message);}
-          }));
-          buttons.append(button(issue.level==='error'?'Corrigir →':'Abrir →','av-open',()=>openRow(ship,r,issue)));
-          line.append(copy,buttons);list.append(line);
+          list.append(card(issue,items,many,tone));
         }
       }
+    }
+    // Passar por uma pendência destaca no mapa as horas de onde ela vem.
+    const point=(rows,on)=>{
+      const keys=new Set(rows.map(r=>r.key));
+      for(const cell of matrix.querySelectorAll('.av-cell'))cell.classList.toggle('av-source',on&&keys.has(cell.dataset.row));
+    };
+    function card(issue,items,many,tone){
+      const r=issue.r,{title,text}=guide(issue);
+      const line=tag('article','av-item av-'+tone+(many?' av-group':''));line.dataset.rule=issue.rule;
+      const rows=items.flatMap(i=>i.refs);
+      line.onmouseenter=()=>point(rows,true);line.onmouseleave=()=>point(rows,false);
+      line.addEventListener('focusin',()=>point(rows,true));line.addEventListener('focusout',()=>point(rows,false));
+      const copy=tag('div','av-copy'),info=tag('div','av-location');
+      info.append(icon(tone),tag('b','',issue.checked?'Conferido':issue.level==='error'?'Corrigir':'Conferir'),
+        tag('span','',many?plural(items.length,'hora','horas'):gang(r.gang)+' · '+eq(r.equipment)+' · '+engine.dateLabel(r.time)));
+      copy.append(info,tag('h5','',title));
+      if(text)copy.append(tag('p','',text));
+      if(many){
+        const hours=tag('div','av-hours');
+        for(const item of items){
+          const chip=button(item.r.gang+'° · '+engine.dateLabel(item.r.time).slice(0,5)+' '+engine.label(item.r.time),'av-hour',()=>openRow(ship,item.r,item));
+          chip.title=keyName(item.r)+' · '+eq(item.r.equipment);hours.append(chip);
+        }
+        copy.append(hours);
+      }else if(issue.clues?.length||issue.hint){
+        // Onde procurar a abertura que falta: cada pista abre a hora indicada.
+        const trace=tag('details','av-trace'),summary=tag('summary');trace.open=!issue.checked;
+        summary.append(icon('trace'),tag('span','','Rastrear origem da divergência'));trace.append(summary);
+        const steps=tag('ol','av-clues');
+        for(const clue of issue.clues||[]){
+          const step=tag('li'),chip=button('','av-clue',()=>openRow(ship,clue.r,issue));
+          chip.append(tag('b','',gang(clue.r.gang)+' · '+engine.dateLabel(clue.r.time).slice(0,5)+' · '+engine.label(clue.r.time)),tag('span','',clue.text));
+          chip.title=keyName(clue.r)+' · '+eq(clue.r.equipment);step.append(chip);steps.append(step);
+        }
+        if(steps.children.length)trace.append(steps);
+        if(issue.hint){
+          const hint=tag('div','av-hint');
+          hint.append(tag('small','av-clue-hint',issue.hint),button('Informar saldo inicial','av-dismiss',()=>{settings(ship);dialog.querySelector('input[placeholder="18=2, 24=1"]')?.focus();}));
+          trace.append(hint);
+        }
+        copy.append(trace);
+      }
+      const side=tag('div','av-side'),buttons=tag('div','av-actions');
+      if(!many)side.append(tag('time','',engine.label(r.time)));
+      if(issue.level==='warn')buttons.append(button(many?(issue.checked?'Reabrir todas':'Marcar todas como conferidas'):issue.checked?'Reabrir':'Marcar como conferido','av-dismiss',()=>{
+        const checked={...options.checked};
+        for(const item of items){if(issue.checked)delete checked[item.id];else checked[item.id]=true;}
+        saveReview({...options,checked});
+      }));
+      if(!many&&issue.fix&&window.vosN4Fix)buttons.append(button('Passar para '+issue.fix.label,'av-fix',()=>{
+        try{window.vosN4Fix.move(issue.fix);refresh();}catch(e){alert(e.message);}
+      }));
+      buttons.append(button(issue.level==='error'?(many?'Corrigir a primeira →':'Corrigir lançamento →'):many?'Abrir a primeira →':'Abrir lançamento →','av-open',()=>openRow(ship,r,issue)));
+      side.append(buttons);line.append(copy,side);return line;
     }
     draw();page.append(renderOverview(model,final));
   }
   function refresh(){
     clearTimeout(debounce);
     const ctx=window.getGangPhraseContext(),ships=engine.fleet();
-    const ship=shipById(!$('overview-view').hidden?picker.value:page.hidden?ctx?.id:selectedId)||shipById(picker.value)||ships[0];
+    const ship=shipById(page.hidden?ctx?.id:selectedId)||shipById(picker.value)||ships[0];
     if(!ship){
       badge.hidden=true;
       if(!page.hidden)page.replaceChildren(heading('Conferência','Cadastre um navio para conferir a operação.'),button('Ir para Navios','av-primary',()=>$('nav-ships').click()));
       return;
     }
     const model=engine.analyze(ship,schedule(),final&&!page.hidden);
-    badge.textContent=model.pending.length;badge.hidden=!model.pending.length;
-    badge.title=ship.name+' · '+model.pending.length+' pendências';
+    // O contador do menu soma todos os períodos: não some ao trocar de escala.
+    const slots=engine.periods(ship,schedule()),total=slots.reduce((n,p)=>n+p.errors+p.warnings,0);
+    badge.textContent=total;badge.hidden=!total;
+    badge.title=ship.name+' · '+plural(total,'pendência','pendências')+' em todos os períodos';
     if(!page.hidden){
       picker.value=selectedId=ship.id;
       window.dispatchEvent(new CustomEvent('vos-analysis-ship',{detail:ship.id}));
-      render(ship,model);
+      render(ship,model,slots);
     }
   }
   window.addEventListener('vos-launch-updated',()=>{if(final&&!page.hidden)refresh();});
@@ -458,16 +583,18 @@
       returning=null;
       refresh();
     }else{
-      if(view==='ships'||view==='overview')returning=null;
+      if(view==='ships')returning=null;
       if(view==='ships')picker.value=window.getGangPhraseContext()?.id||picker.value;
       queue();
     }
   });
   picker.addEventListener('change',()=>{
-    if(page.hidden){if(!$('overview-view').hidden)queue();return;}
+    if(page.hidden)return;
     selectedId=picker.value;filter='all';gangFilter=0;final=false;refresh();
   });
   $('phrase-date').addEventListener('change',()=>{if(!page.hidden)refresh();});
   $('phrase-shifts').addEventListener('click',()=>{if(!page.hidden)refresh();});
+  // A primeira análise roda antes de gang-hours.js carregar; refaz com os operadores.
+  window.addEventListener('load',()=>{engine.invalidate();refresh();});
   refresh();
 })();

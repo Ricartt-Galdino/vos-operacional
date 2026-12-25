@@ -25,6 +25,8 @@
     HLL:'Qtd. excesso',HLT:'Tempo excesso',CMO:'Translado',HSC:'Passagem de serviço',
     CBR:'Quebra guindaste',WCH:'Remoção na praça',WCY:'Fila no terminal',WCB:'Quebra no pátio',
     SFT:'Segurança',WTH:'Clima',JDL:'Navio / tripulação',UNS:'Falha dos TPAs',WR:'Reefer',OTH:'Outros'};
+  // Versão curta das legendas para as colunas estreitas (a completa fica no título).
+  const brief={DISCH:'Desc.',HCM:'Mov. tampa',HCT:'Tempo tampa',HLL:'Qtd. exc.',HLT:'Tempo exc.',CMO:'Transl.',HSC:'Pass. serv.',CBR:'Quebra guind.',WCH:'Rem. praça',WCY:'Fila term.',WCB:'Quebra pátio',SFT:'Segur.',JDL:'Navio / trip.',UNS:'Falha TPAs',CHANGE:'Alter.'};
   const inputs=new Map(),rows=[],totals=new Map();
   const period=el('select');
   period.setAttribute('aria-label','Escolher escala');
@@ -38,6 +40,7 @@
   remark.append(el('strong','Observações'),remarkContext,$('phrase-copy'));
   crew.querySelector('.pa-tools').before(remark);
   let grid,active,range=null,lastStates=null;
+  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const rangeInfo=el('div','','sheet-range-info');rangeInfo.hidden=true;rangeInfo.setAttribute('role','status');
   const headings=new Map(), shortcuts=$('phrase-buttons');
   const extra=el('details','','other-occurrences');
@@ -94,6 +97,21 @@
   const pretty=eq=>eq?eq.replace(/(\d+)$/,' $1'):'—';
   const time=n=>n==null?'':E.format(n);
   const delay=r=>E.copyFields.stops.reduce((n,code)=>n+(r.minutes[code]||0),0);
+  // Só rola quando a célula está fora da vista, e então traz a grade inteira de uma
+  // vez, devagar: andar pelas linhas não puxa a tela a cada tecla.
+  function reveal(node){
+    const scroll=grid.closest('.sheet-scroll');
+    if(typeof scroll?.scrollBy!=='function'){node.scrollIntoView?.({block:'nearest',inline:'nearest'});return;}
+    const cell=node.getBoundingClientRect(),box=scroll.getBoundingClientRect(),behavior=calm?.matches?'instant':'smooth';
+    if(getComputedStyle(node.parentElement).position!=='sticky'){
+      const left=cell.left-box.left-(parseFloat(getComputedStyle(scroll).scrollPaddingLeft)||0),right=cell.right-box.right+2;
+      if(scroll.scrollWidth>scroll.clientWidth&&(left<0||right>0))scroll.scrollBy({left:left<0?left:right,behavior});
+    }
+    const top=window.vosPeriodView?.top()??120,end=innerHeight-10;
+    if(cell.top>=top&&cell.bottom<=end)return;
+    window.vosPeriodView?.release();
+    window.scrollBy({top:cell.top<top?Math.max(box.top-top,cell.bottom-end):Math.max(cell.bottom-end,Math.min(box.bottom-end,box.top-top)),behavior});
+  }
   function select(index,field){
     if(index<0||index>5)return;
     if(index!==active){
@@ -103,7 +121,7 @@
     const input=inputs.get(field);
     if(input){
       input.focus({preventScroll:true});input.select();
-      input.scrollIntoView?.({block:'nearest',inline:'nearest'});
+      reveal(input);
     }else{
       hours.children[index].focus({preventScroll:true});
     }
@@ -125,7 +143,7 @@
   function commitPicker(node,i,code){
     const slot={...window.getGangPhraseContext(),...window.getVosSchedule(),hour:i};
     if(code==='CRANE'){
-      const eq=craneCode(node.value),current=lastStates?.[i]?.equipment||'';
+      const eq=craneCode(node.value),current=E.shownEquipment(window.vosAnalysis.keyOf(slot),lastStates?.[i]);
       if(eq===null){
         node.value=pretty(current).replace('—','');
         window.vosAssistant?.notify?.('Guindaste não reconhecido. Use '+E.equipmentOptions.filter(Boolean).map(pretty).join(', ')+'.');return;
@@ -153,7 +171,7 @@
       hours.children[index].click();
     }
     const node=rows[index]?.get(code)?.querySelector('input');
-    if(node){node.focus({preventScroll:true});node.select();node.scrollIntoView?.({block:'nearest',inline:'nearest'});}
+    if(node){node.focus({preventScroll:true});node.select();reveal(node);}
   }
   // Setas andam pela grade como nas outras células. Alt+↓ (ou a setinha) abre a lista.
   function pickerKeys(node,i,code){
@@ -218,6 +236,7 @@
       label.style.gridColumn=index+1;
       label.title=field==='TOTAL'?'Total de paradas: soma de CMO a OTH, como na coluna TOTAL do VOS no Excel. HCT e HLT ficam fora.':E.descriptions[field]||labelFor(field);
       label.append(el('strong',field),el('span',labelFor(field)));
+      label.lastChild.dataset.brief=brief[field]||labelFor(field);
       if(fields.includes(field))setupHeading(label,field);
       if(field==='REQ'){
         label.style.cursor='pointer';
@@ -236,14 +255,16 @@
       if(index)totals.set(field,total);
       grid.append(total);
     }
-    grid.append(hours);
+    grid.append(hours,cursor);
+    grid.style.setProperty('--hour-tracks','repeat(6,var(--row-height))');
+    if(typeof ResizeObserver==='function')new ResizeObserver(()=>{const input=focused();if(input){cursor.classList.add('sem-deslize');follow(input);void cursor.offsetWidth;cursor.classList.remove('sem-deslize');}}).observe(grid);
     for(const [index,input] of [...grid.querySelectorAll('.excel-cells input')].entries()){
       const code=fields[index];
       inputs.set(code,input);
       input.dataset.field=code;
       const heading=grid.querySelector('.sheet-label[data-field="'+code+'"]');
-      input.addEventListener('focus',()=>heading.classList.add('editing'));
-      input.addEventListener('blur',()=>heading.classList.remove('editing'));
+      input.addEventListener('focus',()=>{heading.classList.add('editing');follow(input);});
+      input.addEventListener('blur',()=>{heading.classList.remove('editing');setTimeout(release,0);});
       input.addEventListener('paste',event=>pasteBlock(event,code));
       input.addEventListener('keydown',event=>{
         if(gridKeys(event,input,index,code))return;
@@ -404,23 +425,33 @@
     return {lines,summary};
   }
   window.vosPeriodSheet={sheetData,select};
-  // Troca de linha suave: os campos de edição deslizam da linha anterior até a nova
-  // enquanto as alturas das linhas mudam por transição (motion.css). Só anima entre
-  // horas do mesmo terno e escala; trocar de terno, escala ou navio é imediato.
-  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let glideFrom=null,glideContext='';
-  function glide(context){
-    const from=glideFrom;
-    glideFrom=active;
-    const same=context===glideContext;glideContext=context;
-    if(!same||from==null||from===active||calm?.matches||typeof grid.animate!=='function')return;
-    const row=parseFloat(getComputedStyle(grid).getPropertyValue('--row-height'))||32;
-    const offset=(from-active)*row;
-    for(const block of grid.querySelectorAll('.excel-cells[data-block]')){
-      block.animate([{transform:'translateY('+offset+'px)',opacity:.55},{transform:'none',opacity:1}],
-        {duration:170,easing:'cubic-bezier(.2,.7,.2,1)'});
+  // Troca de linha sem nada pular: todas as linhas têm a mesma altura e os valores
+  // ficam parados. Só a faixa da linha ativa e o contorno da célula deslizam, por
+  // transform (interface.css). Trocar de terno, escala ou navio posiciona direto.
+  let placed='';
+  function place(context){
+    const same=context===placed;placed=context;
+    if(!same&&typeof requestAnimationFrame==='function'){
+      grid.classList.add('sem-deslize');
+      requestAnimationFrame(()=>requestAnimationFrame(()=>grid.classList.remove('sem-deslize')));
     }
+    grid.style.setProperty('--active-index',String(active));
+    grid.classList.toggle('linha-alternada',active%2===1);
   }
+  // Contorno único da célula em edição: anda junto com o foco, como no Excel.
+  const cursor=el('div','','sheet-cursor');cursor.setAttribute('aria-hidden','true');
+  function follow(input){
+    const cell=(input.closest('label')||input).getBoundingClientRect(),box=grid.getBoundingClientRect();
+    if(!cell.width)return;
+    const first=!cursor.classList.contains('visivel');
+    if(first)cursor.classList.add('sem-deslize');
+    cursor.style.setProperty('--x',(cell.left-box.left)+'px');
+    cursor.style.setProperty('--w',cell.width+'px');
+    if(first){void cursor.offsetWidth;cursor.classList.remove('sem-deslize');}
+    cursor.classList.add('visivel');
+  }
+  const focused=()=>{const a=document.activeElement;return inputs.get(a?.dataset?.field)===a?a:null;};
+  function release(){if(!focused())cursor.classList.remove('visivel');}
   function render(states){
     const panel=crew.querySelector('.excel-panel');
     if(!states||!panel)return;
@@ -436,14 +467,13 @@
     grid.querySelector('.req-select').value=requested?'REQUESTED':'NOT REQUESTED';
     grid.classList.toggle('requested',requested);
     updateHeadings(current);
-    glide([ctx.id,ctx.gang,window.getVosSchedule().date,window.getVosSchedule().shift].join('|'));
+    place([ctx.id,ctx.gang,window.getVosSchedule().date,window.getVosSchedule().shift].join('|'));
     grid.style.setProperty('--active-row',String(active+3));
-    grid.style.setProperty('--hour-tracks',rows.map((_,i)=>i===active?'var(--focus-height)':'var(--row-height)').join(' '));
     remarkContext.textContent=ctx.gang+'° TERNO   /   '+current.label+'   /   '+pretty(current.equipment);
     const {lines,summary}=sheetData(states,slot,requested);
     for(const r of states){
       const selected=r.index===active;
-      const {adjust,deficit,qty,gut}=lines[r.index];
+      const {adjust,deficit,qty,gut}=lines[r.index],slotKey=window.vosAnalysis.keyOf({...slot,hour:r.index});
       for(const [code,cell] of rows[r.index]){
         const data=fields.includes(code);
         if(code==='DRIVER'||code==='CHANGE'||code==='GUT'){
@@ -482,13 +512,17 @@
           continue;
         }
         cell.classList.toggle('is-active',selected);
+        // Origem e zero são só leitura visual: canto azul = digitado, zero esmaecido.
+        const origin=data&&value!=null?E.originOf(slotKey,code):'';
+        if((cell.dataset.origin||'')!==origin)cell.dataset.origin=origin;
+        cell.toggleAttribute('data-zero',data?value===0:code==='TOTAL'&&r.hasData&&!qty);
         cell.classList.toggle('below-target',deficit&&['LOAD','DISCH','GBM','HCM'].includes(code)&&value!=null);
         cell.classList.toggle('is-issue',r.invalid.includes(code)||missing||r.missingPhrases.includes(code));
-        const shown=code==='CRANE'?pretty(r.equipment):code==='TOTAL'?(r.hasData?time(qty):''):
+        const shown=code==='CRANE'?pretty(E.shownEquipment(slotKey,r)):code==='TOTAL'?(r.hasData?time(qty):''):
           r.invalid.includes(code)||missing?'!':r.values[code]??time(r.minutes[code]);
         if(code==='CRANE'){
           const picker=cell.firstChild;
-          if(document.activeElement!==picker)picker.value=r.equipment?pretty(r.equipment):'';
+          if(document.activeElement!==picker)picker.value=shown==='—'?'':shown;
           picker.setAttribute('aria-label','Guindaste em '+r.label);
         }else if(cell.textContent!==String(shown))cell.textContent=shown;
         const help=missing?'Falta tempo':r.invalid.includes(code)?'Valor inválido':r.missingPhrases.includes(code)?'Falta frase':shown;

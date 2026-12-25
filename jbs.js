@@ -3,10 +3,9 @@
   const host=document.getElementById('ships-view'),cards=document.getElementById('ship-cards');
   const list=document.getElementById('ship-suggestions');
   const known=[...list.options].map(o=>o.value);
-  host.querySelector('.subtitle').textContent='Selecione um navio para continuar ou inicie uma nova operação.';
   const box=document.createElement('section');box.className='jbs-list';
-  box.innerHTML='<header><strong>Praticagem · JBS</strong><small role="status"></small><button>Atualizar</button></header><div class="jbs-options"></div><details><summary>Colar tabela da Praticagem</summary><textarea aria-label="Tabela da Praticagem" placeholder="Copie as tabelas de Navios Atracados e Manobras previstas e cole aqui."></textarea><button>Usar tabela</button></details>';
-  cards.after(box);
+  box.innerHTML='<header><h2>Praticagem</h2><span>Programação JBS</span><small role="status"></small><button title="Atualizar" aria-label="Atualizar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg></button></header><div class="jbs-options"></div><details><summary>Colar tabela da Praticagem</summary><textarea aria-label="Tabela da Praticagem" placeholder="Copie as tabelas de Navios Atracados e Manobras previstas e cole aqui."></textarea><button>Usar tabela</button></details><a href="https://praticoszp21.com.br/movimentacao-de-navios/" target="_blank" rel="noopener">Abrir site da Praticagem ↗</a>';
+  host.querySelector('.fleet-layout').append(box);
   const status=box.querySelector('small'),options=box.querySelector('.jbs-options'),refresh=box.querySelector('button');
   let items=[],target,stamp=0;
   const cacheKey='vos-jbs-v1';
@@ -49,7 +48,7 @@
   }
   const current=()=>Date.now()-stamp<30*60000;
   // lookup aceita consulta de até 2 dias: berço, bordo, LOA e atracação não mudam durante a estadia.
-  window.vosJbs={parse,find:name=>current()?items.find(a=>a.name===name):undefined,
+  window.vosJbs={parse,upcoming:()=>current()?items.filter(a=>a.rank>0).length:null,find:name=>current()?items.find(a=>a.name===name):undefined,
     lookup:name=>{
       let saved;try{saved=JSON.parse(localStorage.getItem(cacheKey));}catch{}
       if(!Array.isArray(saved?.items)||!(Date.now()-saved.stamp<48*3600000))return undefined;
@@ -58,12 +57,20 @@
   function draw(){
     options.replaceChildren();list.replaceChildren();
     const names=new Set();
+    const day=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'UTC',day:'2-digit',month:'short'}).replace(' de ',' ').replace('.','');
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());
+    let group='';
     for(const item of current()?items:[]){
       names.add(item.name);
       const opt=new Option(item.label,item.name);list.append(opt);
       const b=document.createElement('button');b.dataset.rank=item.rank;
-      const title=document.createElement('strong'),detail=document.createElement('small');
-      title.textContent=item.name;detail.textContent=item.label;b.append(title,detail);
+      // Sem hora marcada, a Praticagem conta como fim do dia (24h): volta 1 ms para achar o dia certo.
+      const open=/a confirmar$/.test(item.label),dated=item.rank&&Number.isFinite(item.when)&&item.when,at=dated&&item.when-(open?1:0);
+      const heading=item.rank===0?'Atracados':dated?day(at)+(new Date(at).toISOString().slice(0,10)===today?' · hoje':''):'Sem data';
+      if(heading!==group){group=heading;const h=document.createElement('h3');h.textContent=heading;options.append(h);}
+      const time=document.createElement('time'),title=document.createElement('strong'),detail=document.createElement('small');
+      time.textContent=item.rank===0?'Atracado':(item.rank===1?'No canal · ':'')+(!dated||open?'A confirmar':new Date(at).toISOString().slice(11,16));
+      title.textContent=item.name;detail.textContent='Berço JBS '+Number(item.berth)+(item.side?' · '+item.side:'');b.append(time,title,detail);b.title='Abrir '+item.name+' em Navios';
       b.onclick=()=>{
         if(!current()){load();return;}
         const fields=[...cards.querySelectorAll('.ship-name-input')];
@@ -78,6 +85,8 @@
       };
       options.append(b);
     }
+    if(!options.children.length){const p=document.createElement('p');p.textContent='Nenhuma programação carregada.';options.append(p);}
+    window.dispatchEvent(new Event('vos-jbs-updated'));
     if(!current())for(const name of known)list.append(new Option('Referência anterior',name));
   }
   cards.addEventListener('focusin',e=>{if(e.target.matches('.ship-name-input'))target=e.target;});

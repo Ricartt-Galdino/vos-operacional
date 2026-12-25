@@ -1,0 +1,168 @@
+/* Conferência · central de auditoria. Só tokens de tokens.css; o topo repete o da página Navios. */
+html body:not(#_) #analysis-view{display:grid;gap:16px;padding-bottom:24px}
+html body:not(#_) #analysis-view .av-icon{display:inline-grid;flex:none}
+html body:not(#_) #analysis-view .av-icon svg{width:18px;height:18px;display:block}
+html body:not(#_) #analysis-view .av-heading h3{margin:0;font:600 16px/1.3 var(--f-titulo);letter-spacing:-.01em;color:var(--text)}
+html body:not(#_) #analysis-view .av-heading small{margin-top:2px;font-size:12.5px;color:var(--text-3)}
+html body:not(#_) #analysis-view .av-error{--tone:var(--red-text);--dot:var(--red);--wash:var(--red-soft);--edge:var(--red-line)}
+html body:not(#_) #analysis-view .av-warn{--tone:var(--amber-text);--dot:var(--amber);--wash:var(--amber-soft);--edge:var(--amber-line)}
+html body:not(#_) #analysis-view .av-ok{--tone:var(--green-text);--dot:var(--green);--wash:var(--surface);--edge:var(--line)}
+html body:not(#_) #analysis-view .av-plain{--tone:var(--blue-text);--dot:var(--blue);--wash:var(--blue-soft);--edge:var(--blue-line)}
+html body:not(#_) #analysis-view .av-hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 14px;padding:18px 22px 0;border:1px solid var(--chrome-line);border-radius:14px;overflow:hidden;background:linear-gradient(115deg,#132c4a,#0e1f35 65%);color:#f1f5f9}
+html body:not(#_) #analysis-view .av-hero>.av-icon{color:#7db3ff}
+html body:not(#_) #analysis-view .av-hero>.av-icon svg{width:30px;height:30px}
+html body:not(#_) #analysis-view .av-hero .av-kicker{font:500 12px/1.4 var(--f-ui);letter-spacing:.04em;text-transform:uppercase;color:#a9bbd0}
+html body:not(#_) #analysis-view .av-hero h1{margin:1px 0 2px;font:600 24px/1.25 var(--f-titulo)!important;color:#fff;overflow-wrap:anywhere}
+html body:not(#_) #analysis-view .av-hero small{font-size:13px;color:#c3d0de}
+html body:not(#_) #analysis-view .av-hero .av-actions{flex-wrap:nowrap}
+html body:not(#_) #analysis-view .av-hero .av-actions button{height:34px;padding:0 14px;font-size:13px;white-space:nowrap}
+html body:not(#_) #analysis-view .av-hero .av-quiet{background:#ffffff14;border-color:#ffffff38;color:#fff}
+html body:not(#_) #analysis-view .av-hero .av-quiet:hover{background:#ffffff26;border-color:#ffffff5c}
+html body:not(#_) #analysis-view .av-state{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:16px -22px 0;padding:11px 22px;border-top:1px solid #ffffff1f;background:#ffffff0d;font:500 14px/1.4 var(--f-ui);color:#e6edf5}
+html body:not(#_) #analysis-view .av-state>span:nth-child(2){flex:1;min-width:0}
+html body:not(#_) #analysis-view .av-state .av-icon{color:#a9bbd0}
+html body:not(#_) #analysis-view .av-state[data-tone=error]{background:#7a1f2466;border-color:#ff8f8955}
+html body:not(#_) #analysis-view .av-state[data-tone=error] .av-icon{color:#ff9d97}
+html body:not(#_) #analysis-view .av-state[data-tone=warn] .av-icon{color:#f3b74b}
+html body:not(#_) #analysis-view .av-state[data-tone=ok] .av-icon{color:#5bd48a}
+html body:not(#_) #analysis-view .av-state .av-next{flex:none;height:32px;padding:0 14px;border:0;background:#fff;color:#14263c;font-size:13px}
+html body:not(#_) #analysis-view .av-state .av-next:hover{background:#e3ebf5}
+html body:not(#_) #analysis-view .av-periods{display:flex;justify-content:flex-start;gap:6px;margin:-4px 0 0;padding:2px;overflow-x:auto;scrollbar-width:thin}
+html body:not(#_) #analysis-view .av-periods button.av-period{display:flex;flex:none;margin:0;align-items:center;gap:7px;height:36px;padding:0 11px;border:1px solid var(--line);background:var(--surface);color:var(--text);white-space:nowrap}
+html body:not(#_) #analysis-view .av-periods button.av-period:hover{border-color:var(--line-3)}
+html body:not(#_) #analysis-view .av-periods button.av-period[aria-current]{border-color:var(--blue);background:var(--blue-soft)}
+html body:not(#_) #analysis-view .av-period strong{font:600 13px/1 var(--f-ui);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-period small{font-size:12px;color:var(--text-2)}
+html body:not(#_) #analysis-view .av-period b{min-width:20px;padding:3px 6px;border-radius:10px;background:var(--amber-soft);font:600 12px/1.2 var(--f-ui);color:var(--amber-text);text-align:center}
+html body:not(#_) #analysis-view .av-period.av-error b{background:var(--red-solid);color:#fff}
+html body:not(#_) #analysis-view .av-period .av-icon{color:var(--green)}
+html body:not(#_) #analysis-view .av-period .av-icon svg{width:16px;height:16px}
+html body:not(#_) #analysis-view .av-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border:0;border-radius:0;background:none;overflow:visible}
+html body:not(#_) #analysis-view .av-stats .av-stat{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto;align-content:start;align-items:center;justify-content:stretch;gap:0 12px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-4);background:var(--surface);color:var(--text);text-align:left}
+html body:not(#_) #analysis-view .av-stats .av-stat:first-child{border-left:1px solid var(--line)}
+html body:not(#_) #analysis-view .av-stats button.av-stat:hover{border-color:var(--dot);background:var(--surface)}
+html body:not(#_) #analysis-view .av-stats .av-stat .av-icon{grid-row:1/4;align-self:start;margin-top:3px;padding:7px;border-radius:var(--r-3);background:var(--wash);color:var(--tone)}
+html body:not(#_) #analysis-view .av-stats .av-stat strong{margin:0;font:600 28px/1.15 var(--f-titulo);letter-spacing:-.02em;color:var(--tone);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-stats .av-stat span:not(.av-icon){font:600 13.5px/1.35 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-stats .av-stat small{display:block!important;font-size:12px;color:var(--text-3)}
+html body:not(#_) #analysis-view .av-stats .av-error:not(.av-zero){border-color:var(--red-line);background:var(--red-soft)}
+html body:not(#_) #analysis-view .av-stats .av-error:not(.av-zero):hover{background:var(--red-soft)}
+html body:not(#_) #analysis-view .av-stats .av-error:not(.av-zero) .av-icon{background:var(--red-solid);color:#fff}
+html body:not(#_) #analysis-view .av-stats .av-zero:is(.av-error,.av-warn,.av-plain){--tone:var(--text-3);--wash:var(--surface-3)}
+html body:not(#_) #analysis-view .av-card{padding:18px 20px}
+html body:not(#_) #analysis-view .av-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font:400 12.5px/1.4 var(--f-ui);color:var(--text-2)}
+html body:not(#_) #analysis-view .av-legend span{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text-2);font-size:12.5px}
+html body:not(#_) #analysis-view .av-legend span::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--dot)}
+html body:not(#_) #analysis-view .av-legend .av-empty::before{background:none;box-shadow:inset 0 0 0 1px var(--line-3)}
+html body:not(#_) #analysis-view .av-matrix{margin-top:14px;gap:6px}
+html body:not(#_) #analysis-view .av-matrix .av-grid{gap:6px;grid-template-columns:150px repeat(6,minmax(84px,1fr));min-width:690px}
+html body:not(#_) #analysis-view .av-matrix .av-column{font:500 12.5px/1.4 var(--f-ui);color:var(--text-2);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-matrix .av-crew strong{font:600 13.5px/1.3 var(--f-ui)}
+html body:not(#_) #analysis-view .av-matrix .av-crew small{font:400 12px/1.3 var(--f-ui);color:var(--text-3)}
+html body:not(#_) #analysis-view .av-matrix button.av-cell{min-height:44px;font-size:12.5px;font-weight:500;white-space:nowrap;transition:outline-color .12s,background-color .12s}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-error{background:var(--red-solid);border-color:var(--red-solid);color:#fff;font-weight:600}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-error span::before{background:#fff}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-warn{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber-text);font-weight:600}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-ok{background:var(--surface);border-color:var(--line);color:var(--text-2)}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-empty{background:none;border:1px dashed var(--line-2);color:var(--text-4);font-weight:400}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-empty span::before{content:none}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-source{outline:2px solid var(--blue);outline-offset:1px}
+html body:not(#_) #analysis-view .av-matrix button.av-cell{min-height:52px;gap:1px}
+html body:not(#_) #analysis-view .av-matrix button.av-cell small{max-width:100%;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.35 var(--f-ui);color:var(--text-3);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-warn small{color:var(--amber-text)}
+html body:not(#_) #analysis-view .av-matrix button.av-cell.av-error small{color:#fff}
+html body:not(#_) #analysis-view .av-pending{scroll-margin-top:calc(var(--nav) + 12px)}
+html body:not(#_) #analysis-view .av-tabs{margin:14px 0 0;padding:0 0 12px;gap:4px}
+html body:not(#_) #analysis-view .av-tabs button{padding:7px 12px;font-size:13px}
+html body:not(#_) #analysis-view .av-tabs button[aria-pressed=true],html body:not(#_) #analysis-view .av-tabs button[aria-pressed=true]:hover{background:var(--blue-soft);color:var(--blue-text)}
+html body:not(#_) #analysis-view .av-list{display:grid;gap:10px;margin-top:4px}
+html body:not(#_) #analysis-view .av-list>.av-empty{padding:28px 0 14px;font-size:14px}
+html body:not(#_) #analysis-view .av-group-title{margin:12px 0 0;font:600 13px/1.4 var(--f-ui);color:var(--tone)}
+html body:not(#_) #analysis-view .av-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px 24px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-3);background:var(--surface)}
+html body:not(#_) #analysis-view .av-item:last-child{padding-bottom:14px;border-bottom:1px solid var(--line)}
+html body:not(#_) #analysis-view .av-item.av-error,html body:not(#_) #analysis-view .av-item.av-error:last-child{padding-block:16px;border:1px solid var(--red-line);background:var(--red-soft)}
+html body:not(#_) #analysis-view .av-item.av-ok{background:none}
+html body:not(#_) #analysis-view .av-item .av-location{margin:0;gap:4px 7px;font:400 13px/1.4 var(--f-ui);color:var(--text-2)}
+html body:not(#_) #analysis-view .av-item .av-location .av-icon{color:var(--tone)}
+html body:not(#_) #analysis-view .av-item .av-location .av-icon svg{width:16px;height:16px}
+html body:not(#_) #analysis-view .av-item .av-location b{font:600 13px/1.4 var(--f-ui);color:var(--tone)}
+html body:not(#_) #analysis-view .av-item .av-location b::before{content:none}
+html body:not(#_) #analysis-view .av-item .av-location b+span{margin-left:5px}
+html body:not(#_) #analysis-view .av-item h5{margin:5px 0 0;font:600 15px/1.35 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-item.av-error h5{font-size:17px}
+html body:not(#_) #analysis-view .av-item.av-ok h5{color:var(--text-2);font-weight:500}
+html body:not(#_) #analysis-view .av-item p{max-width:78ch;margin:3px 0 0;font:400 13.5px/1.5 var(--f-ui);color:var(--text-2)}
+html body:not(#_) #analysis-view .av-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:12px}
+html body:not(#_) #analysis-view .av-side time{font:600 15px/1.3 var(--f-ui);color:var(--text);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-side .av-actions{align-self:flex-end;flex-wrap:nowrap;margin-top:auto}
+html body:not(#_) #analysis-view .av-side button{height:34px;padding:0 13px;font-size:13px;white-space:nowrap}
+html body:not(#_) #analysis-view .av-item.av-error button.av-open{background:var(--red-solid);border-color:var(--red-solid);color:#fff}
+html body:not(#_) #analysis-view .av-item.av-error button.av-open:hover{background:var(--red-solid);filter:brightness(1.1)}
+html body:not(#_) #analysis-view .av-item button.av-dismiss{color:var(--text-2)}
+html body:not(#_) #analysis-view .av-hours{margin-top:10px}
+html body:not(#_) #analysis-view .av-hours button.av-hour{padding:5px 10px;font:500 12.5px/1.3 var(--f-ui)}
+html body:not(#_) #analysis-view .av-trace{margin-top:10px}
+html body:not(#_) #analysis-view .av-trace summary{display:inline-flex;align-items:center;gap:7px;padding:3px 0;font:500 13px/1.4 var(--f-ui);color:var(--blue-text);cursor:pointer;list-style:none}
+html body:not(#_) #analysis-view .av-trace summary::-webkit-details-marker{display:none}
+html body:not(#_) #analysis-view .av-trace summary::before{content:none}
+html body:not(#_) #analysis-view .av-trace summary::after{content:"";width:6px;height:6px;margin-left:3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+html body:not(#_) #analysis-view .av-trace[open] summary::after{transform:translateY(2px) rotate(225deg)}
+html body:not(#_) #analysis-view .av-trace summary svg{width:16px;height:16px}
+html body:not(#_) #analysis-view ol.av-clues{counter-reset:pista;display:grid;gap:0;margin:8px 0 0;padding:6px;border:0;border-radius:var(--r-3);background:var(--surface-2);list-style:none}
+html body:not(#_) #analysis-view .av-clues li{counter-increment:pista;position:relative;display:grid}
+html body:not(#_) #analysis-view .av-clues li:not(:last-child)::after{content:"";position:absolute;left:19px;top:32px;bottom:-8px;width:1px;background:var(--line-3)}
+html body:not(#_) #analysis-view .av-clues li::before{content:counter(pista);position:absolute;left:9px;top:9px;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--surface-4);font:600 11.5px/1 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-clues button.av-clue{display:grid;gap:1px;padding:7px 10px 7px 42px;border-radius:var(--r-2);white-space:normal}
+html body:not(#_) #analysis-view .av-clues button.av-clue:hover{background:var(--surface-3)!important}
+html body:not(#_) #analysis-view .av-clues .av-clue b{min-width:0;font:600 13px/1.4 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-clues .av-clue span{font:400 13px/1.45 var(--f-ui);color:var(--text-2)}
+html body:not(#_) #analysis-view .av-hint{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
+html body:not(#_) #analysis-view .av-hint small{flex:1 1 320px;font-size:12.5px;color:var(--text-2)}
+html body:not(#_) #analysis-view .av-hint button.av-dismiss{color:var(--blue-text)}
+html body:not(#_) #analysis-view .av-ops{display:grid;gap:12px;margin-top:4px}
+html body:not(#_) #analysis-view .av-ops>.av-ops-grid{margin:0;gap:12px;align-items:stretch}
+html body:not(#_) #analysis-view .av-ops-grid>.av-sub{gap:0;padding:15px 16px;border:1px solid var(--line);border-radius:var(--r-4);background:var(--surface);font-size:13px;color:var(--text-2)}
+html body:not(#_) #analysis-view .av-sub h4{display:flex;align-items:center;gap:8px;margin:0 0 8px;font:600 13.5px/1.4 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-sub h4 .av-icon{color:var(--blue-text)}
+html body:not(#_) #analysis-view .av-sub h4 b{margin-left:auto;font-weight:500;color:var(--text-2)}
+html body:not(#_) #analysis-view .av-sub>small{padding-top:4px;font-size:12.5px}
+html body:not(#_) #analysis-view .av-sub .av-split{display:grid;align-items:baseline;gap:2px 12px;padding:9px 0;border-top:1px solid var(--line)}
+html body:not(#_) #analysis-view .av-sub .av-split strong{color:var(--text);font-variant-numeric:tabular-nums}
+html body:not(#_) #analysis-view .av-sub .av-split small{margin:0;font-size:12.5px;color:var(--text-3)}
+html body:not(#_) #analysis-view .av-sub .av-bay{grid-template-columns:auto 1fr auto}
+html body:not(#_) #analysis-view .av-sub .av-bay strong{font:500 13.5px/1.4 var(--f-ui)}
+html body:not(#_) #analysis-view .av-sub .av-bay>b{font:600 15px/1.3 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-sub .av-bay i{grid-column:1/-1;height:4px;margin-top:4px;border-radius:2px;background:linear-gradient(var(--amber),var(--amber)) 0/var(--part) 100% no-repeat var(--surface-3)}
+html body:not(#_) #analysis-view .av-sub .av-place{grid-template-columns:1fr auto}
+html body:not(#_) #analysis-view .av-sub .av-place strong{grid-area:1/2/3/3;align-self:center;font:600 19px/1.2 var(--f-titulo)}
+html body:not(#_) #analysis-view .av-sub .av-place span{font:500 13.5px/1.4 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-more{padding:0;border:1px solid var(--line);border-radius:var(--r-4);background:var(--surface)}
+html body:not(#_) #analysis-view .av-more>summary{padding:13px 16px;font:600 13.5px/1.4 var(--f-ui);color:var(--text)}
+html body:not(#_) #analysis-view .av-more[open]{padding-bottom:14px}
+html body:not(#_) #analysis-view .av-more>:not(summary){margin:0 16px 8px}
+html body:not(#_) #analysis-view .av-more .av-sub{gap:3px;background:var(--surface-2)}
+@media(max-width:1000px){
+  html body:not(#_) #analysis-view .av-stats{grid-template-columns:1fr 1fr;gap:8px}
+  html body:not(#_) #analysis-view .av-ops>.av-ops-grid{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  html body:not(#_) #analysis-view .av-hero{grid-template-columns:auto minmax(0,1fr);padding:16px 16px 0}
+  html body:not(#_) #analysis-view .av-hero .av-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;margin-top:14px}
+  html body:not(#_) #analysis-view .av-state{flex-wrap:wrap;margin:14px -16px 0;padding:12px 16px}
+  html body:not(#_) #analysis-view .av-state .av-next{flex:1 1 100%;height:38px}
+  html body:not(#_) #analysis-view .av-stats .av-stat{padding:12px;gap:0 10px}
+  html body:not(#_) #analysis-view .av-card{padding:14px}
+  html body:not(#_) #analysis-view .av-item{grid-template-columns:minmax(0,1fr);padding:14px}
+  html body:not(#_) #analysis-view .av-side{position:static;gap:10px}
+  html body:not(#_) #analysis-view .av-side time{position:absolute;top:14px;right:14px}
+  html body:not(#_) #analysis-view .av-item{position:relative}
+  html body:not(#_) #analysis-view .av-item .av-location{padding-right:56px}
+  html body:not(#_) #analysis-view .av-side,html body:not(#_) #analysis-view .av-side .av-actions{align-self:stretch;align-items:stretch}
+  html body:not(#_) #analysis-view .av-side .av-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  html body:not(#_) #analysis-view .av-side .av-actions :is(button:only-child,.av-fix){grid-column:1/-1}
+  html body:not(#_) #analysis-view .av-side button{height:40px;padding:0 6px;font-size:12.5px}
+  html body:not(#_) #analysis-view .av-item button.av-dismiss{border:1px solid var(--line-2)}
+  html body:not(#_) #analysis-view .av-hint button.av-dismiss{border:0;padding-left:0}
+  html body:not(#_) #analysis-view .av-item .av-location b+span{flex-basis:100%;margin-left:0}
+  html body:not(#_) #analysis-view .av-matrix .av-grid{grid-template-columns:92px repeat(6,104px);min-width:0}
+}

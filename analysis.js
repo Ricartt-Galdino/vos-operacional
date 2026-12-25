@@ -178,7 +178,7 @@
         problem('equipment','Movimento ou paralisação sem guindaste. Selecione o CRANE.','','equipment');
       if(row.totalMinutes+outside>60)
         problem('sum',row.totalMinutes+' min de paralisações'+(outside?' + '+outside+' min fora da operação':'')+' ultrapassam 60 min. Confira os tempos.');
-      if(r.data&&equipment&&!quantity&&!row.totalMinutes&&!row.missingTimes.length&&!row.invalid.length)
+      if(r.data&&equipment&&!quantity&&!row.totalMinutes&&outside<60&&!row.missingTimes.length&&!row.invalid.length)
         warn('idle-crane',equipment+' sem movimentos nem tempo de paralisação. Confira o lançamento.');
       if(moves&&Object.values(minutes).some(n=>n>=60))warn('stopped',moves+' movimentos com uma parada de pelo menos 60 min.');
       if(r.data&&r.time>now)warn('future','Há lançamentos em um horário futuro de Brasília.');
@@ -332,7 +332,7 @@
         'Bay '+bay+' · '+closed+' fechadas para '+available+' abertas até essa hora. Confira o saldo inicial e as aberturas.','HCT','',[...involved,...history],true);
       if(issue){
         issue.clues=clues;
-        if(!opened&&!options.initial?.[bay])issue.hint='Nenhuma abertura da bay '+bay+' antes. Se a tampa já estava aberta ao assumir o navio, informe o saldo inicial em Configurar.';
+        if(!opened&&!options.initial?.[bay])issue.hint='Nenhuma abertura da bay '+bay+' antes. Se a tampa já estava aberta ao assumir o navio, informe o saldo inicial em Critérios.';
       }
     }
     // N4 · movimentos baixados no guindaste errado: poucos movimentos numa bay longe de
@@ -523,8 +523,10 @@
           const continued=r.lines.length&&r.lines.every(({code})=>r.extra.intervals?.some(i=>i.code===code&&i.start===0)&&prev.extra.intervals?.some(i=>i.code===code&&i.end===60));
           if(!continued&&r.text.trim()&&normalized(prev.text)===normalized(r.text)&&JSON.stringify(prev.row.values)===JSON.stringify(r.row.values)&&JSON.stringify(prev.row.minutes)===JSON.stringify(r.row.minutes))
             flag(r,'warn','repeat','Texto e valores idênticos aos da hora anterior. Confira se a ocorrência continuou.','','',[prev]);
-          if(r.equipment===prev.equipment&&prev.moves>=10&&r.moves<prev.moves/2&&!r.text.trim()&&!r.row.totalMinutes)
-            flag(r,'warn','drop','Produção caiu de '+prev.moves+' para '+r.moves+' sem ocorrência registrada.','','',[prev]);
+          // Minutos fora da operação (GUT) não contam como queda: compara o ritmo do tempo trabalhado.
+          const idle=Math.max(r.mph.outside||0,r.mph.gut||0),worked=60-idle;
+          if(r.equipment===prev.equipment&&prev.moves>=10&&worked>0&&r.moves*60/worked<prev.moves/2&&!r.text.trim()&&!r.row.totalMinutes)
+            flag(r,'warn','drop','Produção caiu de '+prev.moves+' para '+r.moves+' sem ocorrência registrada'+(idle?', mesmo descontando '+excel.format(idle)+' de GUT':'')+'.','','',[prev]);
         }
         prev=r;
       }
@@ -564,10 +566,34 @@
     const key=JSON.stringify([dataVersion,now,ship,schedule.date,schedule.shift,!!final,through]);
     if(cache.has(key))return cache.get(key);
     const result=compute(ship,schedule,final,preview,through);
-    if(cache.size>24)cache.delete(cache.keys().next().value);
+    if(cache.size>60)cache.delete(cache.keys().next().value);
     cache.set(key,result);
     return result;
   }
+  // Pendências de todos os períodos do navio, cada uma no período em que ocorreu.
+  // Um saldo pendente reaparece nas escalas seguintes; aqui conta uma vez só.
+  function periods(ship,schedule){
+    const slots=new Map(),seen=new Set();
+    const add=r=>{const k=shiftKey(r);if(!slots.has(k))slots.set(k,{date:r.date,shift:r.shift,time:stamp({...r,hour:0}),errors:0,warnings:0});return slots.get(k);};
+    const texts=api.texts(),manual=read('vos-valores-excel-v1');
+    for(const key of new Set([...Object.keys(texts),...Object.keys(manual)])){
+      const r=(texts[key]?.trim()||Object.keys(manual[key]||{}).length)&&decode(key);
+      if(r&&r.id===ship.id)add(r);
+    }
+    add(schedule);
+    const count=issue=>{
+      if(seen.has(issue.id))return;
+      seen.add(issue.id);add(issue.r)[issue.level==='error'?'errors':'warnings']++;
+    };
+    // Uma passada pelo histórico cobre os períodos encerrados; os que ainda correm têm
+    // regras que esperam o fim da escala. Saldos de encerramento são da Conferência final.
+    const now=stamp(api.brasiliaSchedule()),list=[...slots.values()],closed=list.filter(s=>s.time+5*hourMs<now);
+    const lastClosed=closed.reduce((a,b)=>!a||b.time>a.time?b:a,null);
+    if(lastClosed)for(const issue of analyze(ship,{date:lastClosed.date,shift:lastClosed.shift,hour:0},true).pending)
+      if(!['open-end','gear-end'].includes(issue.rule))count(issue);
+    for(const s of list)if(!closed.includes(s))for(const issue of analyze(ship,{date:s.date,shift:s.shift,hour:0}).pending)count(issue);
+    return [...slots.values()].sort((a,b)=>a.time-b.time);
+  }
   const throughHour=(ship,schedule)=>analyze(ship,schedule,false,null,stamp(schedule));
-  window.vosAnalysis={analyze,throughHour,stamp,label,dateLabel,shiftKey,keyOf,decodeKey:decode,fleet,prefs,save,bayFor,reloadSettings:()=>{settings=read(settingsKey);bump();},invalidate:bump,initialHatches:id=>prefs(id).initial||{}};
+  window.vosAnalysis={analyze,periods,throughHour,stamp,label,dateLabel,shiftKey,keyOf,decodeKey:decode,fleet,prefs,save,bayFor,reloadSettings:()=>{settings=read(settingsKey);bump();},invalidate:bump,initialHatches:id=>prefs(id).initial||{}};
 })();
