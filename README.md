@@ -18,7 +18,7 @@ Na **Visão geral**, acompanhe a produção por horário, inclusive de ternos en
 
 Depois de colar os movimentos, as paradas e as frases no Excel, confirme cada bloco. A **Conferência final** indica os lançamentos pendentes e permite voltar ao horário correspondente. Ao continuar uma hora importada, confira o acréscimo das novas ocorrências aos valores originais.
 
-Em [Aprendizado](https://ricartt-galdino.github.io/vos-operacional/#aprendizado), selecione ou arraste vários arquivos VOS 4.0 em `.xlsx` ou `.xlsm`. Compare tempos por equipamento, consulte frases frequentes e filtre os registros que precisam de revisão. O histórico fica no navegador, separado da operação. As configurações continuam sob seu controle.
+Em [Aprendizado](https://ricartt-galdino.github.io/vos/#aprendizado), selecione ou arraste vários arquivos VOS 4.0 em `.xlsx` ou `.xlsm`. Compare tempos por equipamento, consulte frases frequentes e filtre os registros que precisam de revisão. O histórico fica no navegador, separado da operação. As configurações continuam sob seu controle.
 
 O CSV de tempos contém dados agregados. Os arquivos de frases e registros podem incluir texto original da equipe. Confira o conteúdo antes de compartilhar.
 
