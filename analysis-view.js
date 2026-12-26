@@ -356,6 +356,8 @@
       (hasData?'Tudo conferido '+where:'Ainda sem lançamentos '+where)+elsewhere));
     if(!pending.length&&target&&!final)state.append(button('Ver '+span(target)+' de '+engine.dateLabel(target.time).slice(0,5)+' →','av-next',()=>goTo(target)));
     if(pending.length)state.append(button(errors?'Corrigir a primeira →':'Abrir a primeira →','av-next',()=>openRow(ship,pending[0].r,pending[0])));
+    // Uma varredura para o navio inteiro, em todos os períodos.
+    if(window.vosIa&&(pending.length||more))actions.prepend(window.vosIa.varredura(ship));
     hero.append(icon('audit'),title,actions,state);
     page.append(hero);
     // Todos os períodos do navio, para achar a pendência sem procurar escala por escala.
@@ -458,7 +460,8 @@
     const panel=tag('section','av-card av-pending'),tabs=tag('div','av-tabs'),list=tag('div','av-list');
     const selectGang=select([['0','Todos os ternos'],...Array.from({length:5},(_,i)=>[i+1,gang(i+1)])],gangFilter);
     selectGang.setAttribute('aria-label','Filtrar terno');selectGang.onchange=()=>{gangFilter=+selectGang.value;draw();};
-    panel.append(split(heading('Central de pendências',final?'Histórico do navio até a escala selecionada':'Escala selecionada e saldos pendentes'),selectGang),tabs,list);page.append(panel);
+    const tools=tag('div','ia-filtros');tools.append(selectGang);
+    panel.append(split(heading('Central de pendências',final?'Histórico do navio até a escala selecionada':'Escala selecionada e saldos pendentes'),tools),tabs,list);page.append(panel);
     // Correções de guindaste feitas no N4: mostra a última e permite desfazer.
     const n4Fixes=window.vosN4Fix?.fixes(ship.id)||[];
     if(n4Fixes.length){
@@ -545,6 +548,7 @@
       if(!many&&issue.fix&&window.vosN4Fix)buttons.append(button('Passar para '+issue.fix.label,'av-fix',()=>{
         try{window.vosN4Fix.move(issue.fix);refresh();}catch(e){alert(e.message);}
       }));
+      const ai=window.vosIa?.acao(ship,items);if(ai)buttons.append(ai);
       buttons.append(button(issue.level==='error'?(many?'Corrigir a primeira →':'Corrigir lançamento →'):many?'Abrir a primeira →':'Abrir lançamento →','av-open',()=>openRow(ship,r,issue)));
       side.append(buttons);line.append(copy,side);return line;
     }

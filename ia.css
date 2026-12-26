@@ -1,0 +1,52 @@
+/* Conferência · Resolver com IA */
+html body:not(#_) .ia-dialog{width:min(720px,96vw);max-height:90vh;padding:0;font:400 14px/1.5 var(--f-ui)}
+html body:not(#_) .ia-dialog[open]{display:flex;flex-direction:column}
+.ia-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px 6px}
+.ia-dialog p{margin:0}
+.ia-dialog .ia-nota{padding:0 22px;color:var(--text-2);font-size:13px}
+.ia-dialog .ia-corpo .ia-nota{padding:0}
+.ia-dialog .ia-teste{margin:0 22px 8px;padding:6px 10px;border-radius:8px;background:var(--amber-soft);color:var(--amber-text);font-size:13px}
+.ia-corpo{display:grid;gap:10px;padding:14px 22px;overflow:auto;min-height:0}
+.ia-corpo h3{margin:8px 0 0;font-size:15px}
+.ia-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:12px 14px;border:1px solid var(--line-2);border-radius:10px;cursor:pointer}
+.ia-item:has(input:checked){border-color:var(--blue);background:var(--blue-soft)}
+.ia-item>input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--blue-solid)}
+.ia-item>div{display:grid;gap:5px;min-width:0}
+.ia-pergunta{display:grid;gap:8px;min-width:0;margin:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:10px}
+.ia-pergunta input{height:38px;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:var(--field);color:var(--text);font:inherit}
+.ia-opcoes{display:flex;flex-wrap:wrap;gap:8px}
+html body:not(#_) .ia-dialog button.ia-opcao{min-height:36px;padding:0 14px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--text)}
+html body:not(#_) .ia-dialog button.ia-opcao[aria-pressed=true]{border-color:var(--blue-solid);background:var(--blue-solid);color:#fff}
+html body:not(#_) .ia-dialog .ia-pergunta legend{float:left;width:100%;margin:0;padding:0;font:600 14px/1.45 var(--f-ui);color:var(--text)}
+.ia-resto{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ia-local,.ia-motivo{color:var(--text-2);font-size:13px}
+.ia-antes,.ia-depois{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;overflow-wrap:anywhere}
+.ia-antes b,.ia-depois b{font-weight:500;color:var(--text-2)}
+.ia-antes span{color:var(--text-2);text-decoration:line-through;text-decoration-color:var(--line-3)}
+.ia-depois span{font-weight:600}
+.ia-alerta{color:var(--amber-text);font-size:13px}
+.ia-dialog .ia-aviso{padding:0 22px;color:var(--red-text)}
+.ia-acoes{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}
+.ia-acoes .ia-sair{margin-right:auto}
+.ia-form{display:grid;gap:10px}
+.ia-form>label:first-child{display:grid;gap:5px}
+.ia-form input[type=password]{height:40px;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:var(--field);color:var(--text);font:inherit}
+.ia-lembrar{display:flex;align-items:center;gap:8px}
+.ia-form small{color:var(--text-2)}
+.ia-espera{display:flex;align-items:center;gap:12px;padding:18px 0}
+.ia-espera i{width:18px;height:18px;border:2px solid var(--line-2);border-top-color:var(--blue);border-radius:50%;animation:ia-gira .8s linear infinite}
+@keyframes ia-gira{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.ia-espera i{animation-duration:3s}}
+html body:not(#_) #analysis-view button.ia-botao{color:var(--blue-text)}
+.ia-filtros{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:640px){.ia-acoes{flex-wrap:wrap}}
+html body:not(#_) #analysis-view .av-hero button.ia-varrer:only-child,html body:not(#_) #analysis-view .av-hero button.ia-varrer{white-space:nowrap}
+@media(max-width:640px){html body:not(#_) #analysis-view .av-hero button.ia-varrer{grid-column:1/-1}}
+/* Os estilos gerais de diálogo deixam parágrafos e rótulos em negrito: aqui o peso fica só na correção. */
+html body:not(#_) .ia-dialog :is(p,small,span,label){font-weight:400;letter-spacing:normal;text-transform:none}
+html body:not(#_) .ia-dialog :is(p,label,.ia-antes *,.ia-depois *){font-size:14px;line-height:1.5}
+html body:not(#_) .ia-dialog :is(.ia-nota,.ia-teste,.ia-local,.ia-motivo,.ia-alerta,small){font-size:13px}
+html body:not(#_) .ia-dialog :is(.ia-nota,.ia-local,.ia-motivo,.ia-antes *,.ia-depois b){color:var(--text-2)}
+html body:not(#_) .ia-dialog .ia-depois span{color:var(--text);font-weight:600}
+html body:not(#_) .ia-dialog .ia-alerta{color:var(--amber-text)}
+@media(min-width:641px){html body:not(#_) #analysis-view .av-side .av-actions:has(.ia-botao){flex-wrap:wrap;justify-content:flex-end;max-width:310px}}
